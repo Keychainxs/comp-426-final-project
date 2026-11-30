@@ -13,9 +13,8 @@
  *   authenticated or else an `unauthorized` error will be thrown. The authenticated user is also
  *   provided to the procedure as context.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createSupabaseServerClient } from "@/utils/supabase/clients/server";
@@ -68,8 +67,6 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
 
 /**
  * Create a server-side caller.
- *
- * @see https://trpc.io/docs/server/server-side-calls
  */
 export const createCallerFactory = t.createCallerFactory;
 
@@ -113,8 +110,6 @@ export const publicProcedure = t.procedure.use(timingMiddleware);
  * can be defined using the protected procedure stem. With this procedure, the user must be
  * authenticated or else an `unauthorized` error will be thrown. The authenticated user is also
  * provided to the procedure as context.
- *
- * @see https://trpc.io/docs/procedures
  */
 export const protectedProcedure = t.procedure
   .use(timingMiddleware)

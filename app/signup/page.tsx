@@ -1,9 +1,8 @@
 /**
  * This is the signup page of the application, allowing users to register.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 "use client";

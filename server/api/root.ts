@@ -2,9 +2,8 @@
  * Configuration for the server-side tRPC API, including the primary API router.
  * Configuration of the server-side tRPC API.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";

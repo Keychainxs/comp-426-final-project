@@ -7,9 +7,8 @@
  * It reads and writes the Supabase auth cookies using the
  * `cookies()` function from `next/headers`.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createServerClient } from "@supabase/ssr";

@@ -3,11 +3,8 @@
  * matching request. Here, it is used only to keep the user's Supabase
  * auth session fresh. Do not modify this file.
  *
- * @see https://nextjs.org/docs/app/api-reference/file-conventions/proxy
- *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { type NextRequest } from "next/server";
