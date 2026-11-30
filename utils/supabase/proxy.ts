@@ -7,9 +7,8 @@
  * function does that and forwards the updated cookies to both the
  * page being rendered and the browser.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createServerClient } from "@supabase/ssr";

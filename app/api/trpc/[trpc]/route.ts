@@ -2,9 +2,8 @@
  * This route handler exposes an API endpoint that the client-side tRPC functions use to
  * communicate with the server-side tRPC procedures. Do not modify this file.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";

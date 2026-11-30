@@ -2,9 +2,8 @@
  * This component provides the tRPC client and React Query client to every
  * Client Component in the app. It is used once, in `app/layout.tsx`.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 "use client";
@@ -36,8 +35,6 @@ export function TRPCReactProvider({ children }: { children: React.ReactNode }) {
     api.createClient({
       /**
        * Links used to determine request flow from client to server.
-       *
-       * @see https://trpc.io/docs/links
        */
       links: [
         loggerLink({

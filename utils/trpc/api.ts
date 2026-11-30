@@ -5,9 +5,8 @@
  * The `api` object only works inside of the `TRPCReactProvider` (see `provider.tsx`),
  * which wraps the entire app in `app/layout.tsx`.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createTRPCReact } from "@trpc/react-query";

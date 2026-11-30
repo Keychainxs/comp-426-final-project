@@ -3,9 +3,8 @@
  * the *client side* of the application (for example,
  * from within React components and pages).
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { createBrowserClient } from "@supabase/ssr";

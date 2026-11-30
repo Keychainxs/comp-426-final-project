@@ -6,9 +6,8 @@
  * This replaces the `getServerSideProps` functions that each page
  * used to define in the Pages Router.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import { redirect } from "next/navigation";

@@ -5,9 +5,8 @@
  * The `relations` object (see `relations.ts`) is passed to Drizzle so that the
  * relational query API (`db.query.<table>`) knows how our tables connect.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import "dotenv/config";

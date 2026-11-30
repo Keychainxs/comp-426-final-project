@@ -1,9 +1,8 @@
 /**
  * This is the login page of the application, allowing users to log in.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 "use client";

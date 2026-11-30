@@ -6,9 +6,8 @@
  * to the login page. Otherwise, the interactive home page (`home-page.tsx`)
  * is rendered with the user passed in as a prop.
  *
- * @author Ajay Gandecha <agandecha@unc.edu>
+ * @author Kishan <kiv@unc.edu>
  * @license MIT
- * @see https://comp426-25f.github.io/
  */
 
 import HomePage from "./home-page";
