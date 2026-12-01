@@ -82,6 +82,7 @@ export const ChoreIdentity = z.object({ choreId: z.number().int() });
 export const NewChore = HouseholdIdentity.extend({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500),
+  pointValue: z.number().int().min(1).max(10).default(1),
   recurrence: ChoreRecurrence.default("weekly"),
   nextDueDate: DateString.nullish(),
   /** Profile IDs of the members in this chore's rotation, in order. */
@@ -95,6 +96,7 @@ export const NewChore = HouseholdIdentity.extend({
 export const ChoreUpdate = ChoreIdentity.extend({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(500).optional(),
+  pointValue: z.number().int().min(1).max(10).optional(),
   recurrence: ChoreRecurrence.optional(),
   nextDueDate: DateString.nullable().optional(),
   status: ChoreStatus.optional(),

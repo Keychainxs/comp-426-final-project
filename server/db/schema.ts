@@ -115,6 +115,7 @@ export const householdMembersTable = pgTable(
  * - `householdId` (integer, foreign key to the `householdsTable.id` column)
  * - `name` (text, required)
  * - `description` (text, required)
+ * - `pointValue` (integer, default=1), effort points showing how demanding the chore is
  * - `recurrence` (chore_recurrence, default="weekly")
  * - `nextDueDate` (date, optional)
  * - `status` (chore_status, default="active")
@@ -131,6 +132,7 @@ export const choresTable = pgTable("chores", {
     .references(() => householdsTable.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   description: text("description").notNull(),
+  pointValue: integer("point_value").notNull().default(1),
   recurrence: choreRecurrenceEnum("recurrence").notNull().default("weekly"),
   nextDueDate: date("next_due_date"),
   status: choreStatusEnum("status").notNull().default("active"),

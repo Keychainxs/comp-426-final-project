@@ -80,6 +80,7 @@ export const Chore = z.object({
   householdId: z.number(),
   name: z.string(),
   description: z.string(),
+  pointValue: z.number(),
   recurrence: ChoreRecurrence,
   nextDueDate: DateString.nullable(),
   status: ChoreStatus,
