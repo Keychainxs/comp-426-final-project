@@ -1,53 +1,359 @@
-/**
- * Home page shown after logging in.
- *
- * This is a Client Component, so it can use React hooks and the tRPC hooks.
- * It is rendered by the Server Component in `page.tsx`, which checks that the
- * user is logged in and passes the user in as a prop.
- *
- * This page is a placeholder: it proves that auth, tRPC and the database all
- * work end to end. Replace its contents with the app's real home page.
- */
-
 "use client";
 
-import Loading from "@/components/loading";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Subject } from "@/server/models/auth";
+  AlarmClock,
+  CalendarDays,
+  ChevronDown,
+  Check,
+  Circle,
+  ClipboardList,
+  House,
+  ListChecks,
+  MoveHorizontal,
+  Settings,
+} from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 import { api } from "@/utils/trpc/api";
 
-type HomePageProps = { user: Subject };
-export default function HomePage({ user }: HomePageProps) {
-  // Fetch the signed-in user's profile through the tRPC API.
-  const { data: profile, isLoading } =
-    api.profiles.getAuthedUserProfile.useQuery();
+import type { loadDashboard } from "@/server/db/dashboard";
+import { markChoreComplete } from "./dashboard-actions";
+
+type HomePageProps = Awaited<ReturnType<typeof loadDashboard>>;
+
+export default function HomePage({
+  chores,
+  households,
+  pendingSwaps,
+}: HomePageProps) {
+  const { data: profile } = api.profiles.getAuthedUserProfile.useQuery(
+    undefined,
+    { retry: false },
+  );
+  const [household, setHousehold] = useState("");
+  const [error, setError] = useState("");
+  const [saving, startSaving] = useTransition();
+  const [today, setToday] = useState<string | null>(null);
+  const firstName = profile?.name?.trim().split(/\s+/)[0];
+  useEffect(() => {
+    function updateToday() {
+      const date = new Date();
+      setToday(
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+      );
+    }
+
+    updateToday();
+    const interval = setInterval(updateToday, 60_000);
+    return () => clearInterval(interval);
+  }, []);
+  const visibleChores = chores.filter(
+    (chore) => !household || String(chore.householdId) === household,
+  );
+  const unfinished = chores.filter((chore) => !chore.completed);
+  const dueToday = unfinished.filter((chore) => chore.dueDate === today).length;
+  const overdue = unfinished.filter(
+    (chore) => today !== null && chore.dueDate < today,
+  ).length;
+
+  function finishChore(id: number) {
+    setError("");
+    startSaving(async () => {
+      try {
+        if (await markChoreComplete(id)) return;
+      } catch {
+        // Keep the assignment visible when the write fails.
+      }
+      setError("Couldn’t complete this chore. Please try again.");
+    });
+  }
 
   return (
-    <div className="flex w-full flex-row justify-center px-3">
-      <div className="mt-4 mb-12 w-full md:w-[600px]">
-        {isLoading ? (
-          <Loading />
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Welcome, {profile?.name ?? "there"}!</CardTitle>
-              <CardDescription>
-                {profile ? `@${profile.handle}` : "No profile found."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-muted-foreground space-y-1 text-sm">
-              <p>You are signed in. Your user ID is {user.id}.</p>
-              <p>This page is a placeholder. Build the app from here.</p>
-            </CardContent>
-          </Card>
-        )}
+    <main className="chore-dashboard min-h-full rounded-t-[1.75rem] bg-[var(--dashboard-background)] px-4 py-6 text-[color:var(--dashboard-foreground)] sm:px-8 sm:py-10">
+      <div className="grid min-w-0 gap-6 lg:min-h-[calc(100dvh-13rem)] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+        <nav
+          aria-label="Dashboard"
+          className="flex flex-wrap items-start gap-2 border-b border-[var(--dashboard-border)] pb-4 lg:sticky lg:top-4 lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pb-0"
+        >
+          <a
+            href="#chores-title"
+            className="flex items-center gap-2 rounded-xl bg-[var(--dashboard-accent-surface)] px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-accent)] hover:bg-[var(--dashboard-highlight)] focus-visible:outline-2 lg:w-full"
+          >
+            <ListChecks size={19} aria-hidden="true" /> Chores
+          </a>
+          <a
+            href="#households-title"
+            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 lg:w-full"
+          >
+            <House size={19} aria-hidden="true" /> Household
+          </a>
+          <details className="relative lg:w-full">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+              <Settings size={19} aria-hidden="true" /> Settings
+            </summary>
+            <div className="mt-2 flex min-w-36 items-center justify-between gap-2 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] py-1 pr-1 pl-3 text-sm sm:absolute sm:left-0 sm:z-20 lg:static">
+              <span>Appearance</span>
+              <ModeToggle />
+            </div>
+          </details>
+        </nav>
+
+        <div className="min-w-0">
+          <section
+            aria-labelledby="dashboard-title"
+            className="relative isolate overflow-hidden rounded-[1.75rem] border border-[var(--dashboard-hero-border)] bg-[var(--dashboard-hero)] px-6 py-10 text-[color:var(--dashboard-foreground)] sm:px-10 sm:py-14"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_95%_45%,var(--dashboard-hero-glow),transparent_58%),linear-gradient(115deg,var(--dashboard-hero-start),var(--dashboard-hero-end))]"
+            />
+            <div className="relative max-w-xl">
+              <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--dashboard-accent)]/30 bg-[var(--dashboard-accent)]/10 px-3 py-1.5 text-sm font-semibold text-[color:var(--dashboard-accent)]">
+                <House size={17} aria-hidden="true" /> Your chore dashboard
+              </p>
+              <h1
+                id="dashboard-title"
+                className="text-4xl leading-[1.02] font-bold tracking-[-0.055em] [overflow-wrap:anywhere] sm:text-6xl xl:text-7xl"
+              >
+                {firstName ? `Welcome home, ${firstName}.` : "Welcome home."}
+              </h1>
+              <p className="mt-4 max-w-sm text-base leading-relaxed text-[color:var(--dashboard-secondary)] sm:text-lg">
+                See what’s due across your households and check off chores as
+                you go.
+              </p>
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-[7%] hidden size-64 -translate-y-1/2 place-items-center rounded-full border border-[var(--dashboard-accent)]/25 xl:grid"
+            >
+              <div className="absolute inset-5 rounded-full border border-dashed border-[var(--dashboard-accent)]/30" />
+              <div className="absolute inset-10 rounded-full border border-[var(--dashboard-accent)]/25" />
+              <div className="relative grid size-28 rotate-12 place-items-center rounded-[1.75rem] bg-[#c8ff59] text-[#161c10] shadow-[0_0_40px_var(--dashboard-shadow)]">
+                <ListChecks size={58} strokeWidth={1.6} />
+              </div>
+            </div>
+          </section>
+
+          <dl className="mt-6 grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                label: "Due today",
+                value: dueToday,
+                icon: CalendarDays,
+                color:
+                  "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]",
+              },
+              {
+                label: "Chores remaining",
+                value: unfinished.length,
+                icon: ClipboardList,
+                color:
+                  "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]",
+              },
+              {
+                label: "Overdue",
+                value: overdue,
+                icon: AlarmClock,
+                color:
+                  overdue > 0
+                    ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]"
+                    : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]",
+              },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <div
+                key={label}
+                className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] px-5 py-4"
+              >
+                <span
+                  className={`order-last grid size-11 shrink-0 place-items-center rounded-xl ${color}`}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <div>
+                  <dt className="text-sm font-medium text-[color:var(--dashboard-muted)]">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 text-3xl leading-none font-semibold tracking-tight tabular-nums">
+                    {value}
+                  </dd>
+                </div>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <section
+              aria-labelledby="chores-title"
+              className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="chores-title"
+                  tabIndex={-1}
+                  className="scroll-mt-4 text-2xl font-semibold tracking-tight"
+                >
+                  My chores
+                </h2>
+                <div className="relative">
+                  <select
+                    aria-label="Filter chores by household"
+                    value={household}
+                    onChange={(event) => setHousehold(event.target.value)}
+                    className="max-w-full appearance-none rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] py-2 pr-9 pl-3 text-sm font-medium text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
+                  >
+                    <option value="">All households</option>
+                    {households.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    size={16}
+                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--dashboard-muted)]"
+                  />
+                </div>
+              </div>
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm text-[color:var(--dashboard-danger)]"
+                >
+                  {error}
+                </p>
+              )}
+              {visibleChores.length === 0 && (
+                <div className="mt-5 flex min-h-32 items-center gap-4 rounded-xl border border-dashed border-[var(--dashboard-control-border)] bg-[var(--dashboard-inset)] px-5 py-6">
+                  <ClipboardList
+                    aria-hidden="true"
+                    size={24}
+                    className="shrink-0 text-[color:var(--dashboard-accent)]"
+                  />
+                  <p className="text-[color:var(--dashboard-muted)]">
+                    No chores assigned yet.
+                  </p>
+                </div>
+              )}
+              <ul className="mt-3 divide-y divide-[var(--dashboard-divider)]">
+                {visibleChores.map(
+                  ({ id, name, household, dueDate, completed }) => (
+                    <li key={id} className="flex items-center gap-3 py-3.5">
+                      <button
+                        type="button"
+                        aria-label={
+                          completed ? `${name} completed` : `Complete ${name}`
+                        }
+                        disabled={completed || saving}
+                        onClick={() => finishChore(id)}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--dashboard-accent)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] enabled:cursor-pointer enabled:hover:bg-[var(--dashboard-accent-surface)]"
+                      >
+                        {completed ? (
+                          <Check size={21} aria-hidden="true" />
+                        ) : (
+                          <Circle size={20} aria-hidden="true" />
+                        )}
+                      </button>
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <div>
+                          <p
+                            className={`font-semibold ${completed ? "text-[color:var(--dashboard-muted)] line-through" : ""}`}
+                          >
+                            {name}
+                          </p>
+                          <p className="text-sm text-[color:var(--dashboard-muted)]">
+                            {household}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : today !== null && dueDate < today ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]" : dueDate === today ? "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}
+                        >
+                          {completed ? (
+                            "Done"
+                          ) : today !== null && dueDate === today ? (
+                            "Due today"
+                          ) : (
+                            <time dateTime={dueDate}>
+                              {today !== null && dueDate < today
+                                ? "Overdue · "
+                                : ""}
+                              {dueDate}
+                            </time>
+                          )}
+                        </span>
+                      </div>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </section>
+
+            <div className="grid gap-4">
+              <section
+                aria-labelledby="households-title"
+                className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6"
+              >
+                <h2
+                  id="households-title"
+                  tabIndex={-1}
+                  className="scroll-mt-4 text-2xl font-semibold tracking-tight"
+                >
+                  My households
+                </h2>
+                {households.length === 0 && (
+                  <p className="mt-4 text-[color:var(--dashboard-muted)]">
+                    You haven’t joined a household yet.
+                  </p>
+                )}
+                <ul className="mt-4 space-y-2">
+                  {households.map(({ id, name }) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        aria-pressed={household === String(id)}
+                        onClick={() =>
+                          setHousehold(
+                            household === String(id) ? "" : String(id),
+                          )
+                        }
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-[var(--dashboard-background)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] aria-pressed:bg-[var(--dashboard-accent-surface)]"
+                      >
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]">
+                          <House size={19} aria-hidden="true" />
+                        </span>
+                        <span>
+                          <span className="block font-semibold">{name}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section
+                aria-labelledby="swaps-title"
+                className="flex items-start gap-3 rounded-2xl border border-[var(--dashboard-notice-border)] bg-[var(--dashboard-notice)] p-4 sm:p-5"
+              >
+                <MoveHorizontal
+                  className="mt-0.5 shrink-0 text-[color:var(--dashboard-accent)]"
+                  size={21}
+                  aria-hidden="true"
+                />
+                <div>
+                  <h2 id="swaps-title" className="font-semibold">
+                    Chore swaps
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[color:var(--dashboard-muted)]">
+                    {pendingSwaps === 0
+                      ? "No pending swap requests."
+                      : `${pendingSwaps} pending ${pendingSwaps === 1 ? "request" : "requests"}.`}
+                  </p>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }
