@@ -17,7 +17,5 @@ import { requireUser } from "@/utils/supabase/auth";
 export default async function Page() {
   const user = await requireUser();
   const dashboard = await loadDashboard(user.id);
-  return (
-    <HomePage {...dashboard} today={new Date().toISOString().slice(0, 10)} />
-  );
+  return <HomePage {...dashboard} />;
 }

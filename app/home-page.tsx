@@ -12,22 +12,19 @@ import {
   MoveHorizontal,
   Settings,
 } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
 import { markChoreComplete } from "./dashboard-actions";
 
-type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
-  today: string;
-};
+type HomePageProps = Awaited<ReturnType<typeof loadDashboard>>;
 
 export default function HomePage({
   chores,
   households,
   pendingSwaps,
-  today,
 }: HomePageProps) {
   const { data: profile } = api.profiles.getAuthedUserProfile.useQuery(
     undefined,
@@ -36,13 +33,28 @@ export default function HomePage({
   const [household, setHousehold] = useState("");
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
+  const [today, setToday] = useState<string | null>(null);
   const firstName = profile?.name?.trim().split(/\s+/)[0];
+  useEffect(() => {
+    function updateToday() {
+      const date = new Date();
+      setToday(
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+      );
+    }
+
+    updateToday();
+    const interval = setInterval(updateToday, 60_000);
+    return () => clearInterval(interval);
+  }, []);
   const visibleChores = chores.filter(
     (chore) => !household || String(chore.householdId) === household,
   );
   const unfinished = chores.filter((chore) => !chore.completed);
   const dueToday = unfinished.filter((chore) => chore.dueDate === today).length;
-  const overdue = unfinished.filter((chore) => chore.dueDate < today).length;
+  const overdue = unfinished.filter(
+    (chore) => today !== null && chore.dueDate < today,
+  ).length;
 
   function finishChore(id: number) {
     setError("");
@@ -254,15 +266,17 @@ export default function HomePage({
                           </p>
                         </div>
                         <span
-                          className={`rounded-full px-2.5 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : dueDate < today ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]" : dueDate === today ? "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}
+                          className={`rounded-full px-2.5 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : today !== null && dueDate < today ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]" : dueDate === today ? "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}
                         >
                           {completed ? (
                             "Done"
-                          ) : dueDate === today ? (
+                          ) : today !== null && dueDate === today ? (
                             "Due today"
                           ) : (
                             <time dateTime={dueDate}>
-                              {dueDate < today ? "Overdue · " : ""}
+                              {today !== null && dueDate < today
+                                ? "Overdue · "
+                                : ""}
                               {dueDate}
                             </time>
                           )}
