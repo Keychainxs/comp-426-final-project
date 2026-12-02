@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { loadHousehold } from "@/server/db/households";
 import { requireUser } from "@/utils/supabase/auth";
-import { HouseholdInvite } from "./household-invite";
+import { HouseholdSettings } from "./household-settings";
 import { RemoveMemberButton } from "./remove-member-button";
 
 const panelClass =
@@ -52,6 +52,12 @@ export default async function HouseholdPage({
           >
             <House size={19} aria-hidden="true" /> Household
           </a>
+          <HouseholdSettings
+            householdId={id}
+            name={household.name}
+            isAdmin={household.role === "admin"}
+            inviteCode={household.inviteCode}
+          />
           <details className="relative lg:w-full">
             <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
               <Settings size={19} aria-hidden="true" /> Settings
@@ -156,6 +162,7 @@ export default async function HouseholdPage({
               <section aria-labelledby="members-title" className={panelClass}>
                 <h2
                   id="members-title"
+                  tabIndex={-1}
                   className="flex items-center gap-2 text-xl font-semibold"
                 >
                   <Users size={20} aria-hidden="true" /> Members
@@ -184,15 +191,6 @@ export default async function HouseholdPage({
                   ))}
                 </ul>
               </section>
-
-              {household.inviteCode !== null && (
-                <section aria-labelledby="invite-title" className={panelClass}>
-                  <h2 id="invite-title" className="text-xl font-semibold">
-                    Invite to household
-                  </h2>
-                  <HouseholdInvite code={household.inviteCode} />
-                </section>
-              )}
             </div>
           </div>
         </div>

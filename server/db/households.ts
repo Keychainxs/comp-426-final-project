@@ -202,3 +202,43 @@ export function removeHouseholdMember(
     { isolationLevel: "read committed" },
   );
 }
+
+export function deleteHousehold(
+  userId: string,
+  householdId: number,
+  confirmation: string,
+) {
+  return db.transaction(
+    async (tx) => {
+      // Use the same household-first lock order as membership changes.
+      const [household] = await tx
+        .select({ name: householdsTable.name })
+        .from(householdsTable)
+        .where(eq(householdsTable.id, householdId))
+        .for("update");
+
+      if (!household) return "forbidden";
+
+      const [admin] = await tx
+        .select({ userId: householdMembersTable.userId })
+        .from(householdMembersTable)
+        .where(
+          and(
+            eq(householdMembersTable.householdId, householdId),
+            eq(householdMembersTable.userId, userId),
+            eq(householdMembersTable.role, "admin"),
+          ),
+        )
+        .for("update");
+
+      if (!admin) return "forbidden";
+      if (household.name !== confirmation) return "name-mismatch";
+
+      // Foreign keys cascade to household memberships, chores, assignments,
+      // and swap requests in the same transaction.
+      await tx.delete(householdsTable).where(eq(householdsTable.id, householdId));
+      return "deleted";
+    },
+    { isolationLevel: "read committed" },
+  );
+}
