@@ -173,3 +173,36 @@ test("a database failure keeps the admin on the page and allows a retry", async 
   await assert.rejects(submit, redirected);
   assert.equal(calls.at(-1), "/#households-title");
 });
+
+test("a role-change failure leaves the list untouched and success refreshes it", async () => {
+  const refreshed = [];
+  let result = "not-member";
+  const { saveHouseholdMemberRole } = loadModule(
+    "app/households/[householdId]/settings-actions.ts",
+    {
+      "next/cache": { revalidatePath: (path) => refreshed.push(path) },
+      "next/navigation": {},
+      "@/server/db/households": {
+        changeHouseholdMemberRole: async (...args) => {
+          assert.deepEqual(args, ["caller", 42, "target", "admin"]);
+          return result;
+        },
+      },
+      "@/utils/supabase/auth": { requireUser: async () => ({ id: "caller" }) },
+    },
+  );
+
+  assert.match(
+    await saveHouseholdMemberRole(42, "target", "owner"),
+    /invalid/i,
+  );
+  assert.match(
+    await saveHouseholdMemberRole(42, "target", "admin"),
+    /no longer/i,
+  );
+  assert.deepEqual(refreshed, []);
+
+  result = "updated";
+  assert.equal(await saveHouseholdMemberRole(42, "target", "admin"), "");
+  assert.deepEqual(refreshed, ["/households/42", "/"]);
+});

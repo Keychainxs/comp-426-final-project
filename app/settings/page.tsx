@@ -5,6 +5,7 @@ import { listHouseholds } from "@/server/db/households";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
 import { createSupabaseServerClient } from "@/utils/supabase/clients/server";
+import { AppearanceControl } from "./appearance-control";
 import { PasswordForm, PreferencesForm, ProfileForm } from "./settings-forms";
 
 const panelClass =
@@ -45,7 +46,7 @@ export default async function PersonalSettingsPage() {
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           Settings
         </h1>
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 md:grid-cols-2 md:items-stretch">
           <div className="grid gap-4">
             <section aria-labelledby="profile-title" className={panelClass}>
               <h2 id="profile-title" className={headingClass}>
@@ -69,7 +70,13 @@ export default async function PersonalSettingsPage() {
               />
             </section>
           </div>
-          <div className="grid gap-4">
+          <div className="grid gap-4 md:grid-rows-[1fr_auto]">
+            <section aria-labelledby="appearance-title" className={panelClass}>
+              <h2 id="appearance-title" className={headingClass}>
+                Appearance
+              </h2>
+              <AppearanceControl />
+            </section>
             <section aria-labelledby="security-title" className={panelClass}>
               <h2 id="security-title" className={headingClass}>
                 Account Security

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  changeHouseholdMemberRole,
   deleteHousehold,
   leaveHousehold,
   renameHousehold,
@@ -40,6 +41,45 @@ export async function saveHouseholdName(
   if (result === "forbidden") {
     return "This Household Is Unavailable or You No Longer Have Admin Access.";
   }
+
+  revalidatePath(`/households/${householdId}`);
+  revalidatePath("/");
+  return "";
+}
+
+export async function saveHouseholdMemberRole(
+  householdId: number,
+  memberId: string,
+  role: "admin" | "member",
+) {
+  const user = await requireUser();
+  if (
+    !isValidHouseholdId(householdId) ||
+    typeof memberId !== "string" ||
+    !memberId ||
+    memberId.includes("\0") ||
+    (role !== "admin" && role !== "member")
+  ) {
+    return "Invalid Household, Member, or Role.";
+  }
+
+  let result;
+  try {
+    result = await changeHouseholdMemberRole(
+      user.id,
+      householdId,
+      memberId,
+      role,
+    );
+  } catch {
+    return "Could Not Change the Role. Please Try Again.";
+  }
+
+  if (result === "forbidden") return "Only Household Admins Can Change Roles.";
+  if (result === "last-admin")
+    return "The Household Must Have at Least One Admin.";
+  if (result === "not-member")
+    return "This Person Is No Longer a Household Member.";
 
   revalidatePath(`/households/${householdId}`);
   revalidatePath("/");

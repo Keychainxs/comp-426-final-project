@@ -6,6 +6,7 @@ const load = createJiti(import.meta.url, { tsconfigPaths: true });
 const { client } = load("../server/db/index.ts");
 const { dateInTimeZone } = load("../utils/household-dates.ts");
 const {
+  changeHouseholdMemberRole,
   joinHousehold,
   leaveHousehold,
   removeHouseholdMember,
@@ -277,4 +278,195 @@ test("leaving fails if no membership belongs to the caller", async (t) => {
   stubTransaction(t);
 
   assert.equal(await leaveHousehold(memberId, householdId), "forbidden");
+});
+
+test("only an admin of the selected household can change roles", async (t) => {
+  const { queries } = stubTransaction(t);
+  const result = await changeHouseholdMemberRole(
+    memberId,
+    householdId,
+    otherAdminId,
+    "admin",
+  );
+
+  assert.equal(result, "forbidden");
+  assert.equal(queries.length, 3);
+  assert.deepEqual(queries[2].params, [householdId, "admin"]);
+});
+
+test("promotion updates only the selected household membership", async (t) => {
+  const { queries } = stubTransaction(t, { removedMember: memberId });
+  const result = await changeHouseholdMemberRole(
+    adminId,
+    householdId,
+    memberId,
+    "admin",
+  );
+
+  assert.equal(result, "updated");
+  assert.match(queries[1].sql, /for no key update$/i);
+  assert.match(
+    queries[3].sql,
+    /^update "household_members" set "role".*where .*"household_id".*"user_id".*returning/i,
+  );
+  assert.deepEqual(queries[3].params, ["admin", householdId, memberId]);
+});
+
+test("a missing target membership cannot be promoted", async (t) => {
+  stubTransaction(t);
+  assert.equal(
+    await changeHouseholdMemberRole(adminId, householdId, memberId, "admin"),
+    "not-member",
+  );
+});
+
+test("the sole admin cannot demote themselves", async (t) => {
+  const { queries } = stubTransaction(t);
+  assert.equal(
+    await changeHouseholdMemberRole(adminId, householdId, adminId, "member"),
+    "last-admin",
+  );
+  assert.equal(queries.length, 3);
+});
+
+test("an admin can demote themselves when another admin remains", async (t) => {
+  const { queries } = stubTransaction(t, {
+    admins: [adminId, otherAdminId],
+    removedMember: adminId,
+  });
+  assert.equal(
+    await changeHouseholdMemberRole(adminId, householdId, adminId, "member"),
+    "updated",
+  );
+  assert.deepEqual(queries[3].params, ["member", householdId, adminId]);
+});
+
+function simulateMembershipTransactions(t) {
+  const roster = new Map([
+    [adminId, "admin"],
+    [otherAdminId, "admin"],
+    [memberId, "member"],
+  ]);
+  let tail = Promise.resolve();
+
+  t.mock.method(client, "begin", async (transaction) => {
+    let unlock;
+    try {
+      return await transaction({
+        unsafe(sql, params) {
+          const result = (async () => {
+            if (/^set transaction isolation level read committed$/i.test(sql))
+              return [];
+            if (/for no key update$/i.test(sql)) {
+              assert.deepEqual(params, [householdId]);
+              const previous = tail;
+              tail = new Promise((resolve) => {
+                unlock = resolve;
+              });
+              await previous;
+              return [[householdId]];
+            }
+
+            assert.ok(
+              unlock,
+              "Membership operations must acquire the household lock first",
+            );
+            if (sql.startsWith("select")) {
+              assert.deepEqual(params, [householdId, "admin"]);
+              return [...roster]
+                .filter(([, role]) => role === "admin")
+                .map(([id]) => [id]);
+            }
+            if (sql.startsWith("update")) {
+              const [role, id, target] = params;
+              assert.equal(id, householdId);
+              if (!roster.has(target)) return [];
+              roster.set(target, role);
+              return [[target]];
+            }
+            assert.match(sql, /^delete from "household_members"/i);
+            const [id, target] = params;
+            assert.equal(id, householdId);
+            roster.delete(target);
+            return [];
+          })();
+          return Object.assign(result, { values: () => result });
+        },
+      });
+    } finally {
+      unlock?.();
+    }
+  });
+
+  return roster;
+}
+
+test("concurrent demotion and removal leave an admin in either lock order", async (t) => {
+  for (const demoteFirst of [true, false]) {
+    await t.test(
+      demoteFirst ? "demotion locks first" : "removal locks first",
+      async (t) => {
+        const roster = simulateMembershipTransactions(t);
+        const demote = () =>
+          changeHouseholdMemberRole(
+            adminId,
+            householdId,
+            otherAdminId,
+            "member",
+          );
+        const remove = () =>
+          removeHouseholdMember(otherAdminId, householdId, adminId);
+
+        const results = await Promise.all(
+          demoteFirst ? [demote(), remove()] : [remove(), demote()],
+        );
+
+        assert.deepEqual(results, [
+          demoteFirst ? "updated" : "removed",
+          "forbidden",
+        ]);
+        assert.equal(
+          [...roster.values()].filter((role) => role === "admin").length,
+          1,
+        );
+      },
+    );
+  }
+});
+
+test("subsequent requests use the caller's current role", async (t) => {
+  const roster = simulateMembershipTransactions(t);
+  assert.equal(
+    await changeHouseholdMemberRole(adminId, householdId, memberId, "admin"),
+    "updated",
+  );
+  assert.equal(
+    await changeHouseholdMemberRole(memberId, householdId, adminId, "member"),
+    "updated",
+  );
+  assert.equal(
+    await changeHouseholdMemberRole(
+      adminId,
+      householdId,
+      otherAdminId,
+      "member",
+    ),
+    "forbidden",
+  );
+  assert.equal(
+    await removeHouseholdMember(adminId, householdId, otherAdminId),
+    "forbidden",
+  );
+  assert.equal(roster.get(otherAdminId), "admin");
+});
+
+test("concurrent demotions cannot remove both admins", async (t) => {
+  const roster = simulateMembershipTransactions(t);
+  const results = await Promise.all([
+    changeHouseholdMemberRole(adminId, householdId, otherAdminId, "member"),
+    changeHouseholdMemberRole(otherAdminId, householdId, adminId, "member"),
+  ]);
+  assert.deepEqual(results, ["updated", "forbidden"]);
+  assert.equal(roster.get(adminId), "admin");
+  assert.equal(roster.get(otherAdminId), "member");
 });
