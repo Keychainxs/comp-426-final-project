@@ -10,27 +10,44 @@ import {
   House,
   ListChecks,
   MoveHorizontal,
+  Plus,
   Settings,
+  Users,
+  X,
 } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
 import { markChoreComplete } from "./dashboard-actions";
+import { HouseholdForm } from "./household-form";
 
-type HomePageProps = Awaited<ReturnType<typeof loadDashboard>>;
+type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & { inviteCode: string };
 
 export default function HomePage({
   chores,
   households,
   pendingSwaps,
+  inviteCode,
 }: HomePageProps) {
   const { data: profile } = api.profiles.getAuthedUserProfile.useQuery(
     undefined,
     { retry: false },
   );
   const [household, setHousehold] = useState("");
+  const [householdMode, setHouseholdMode] = useState<"create" | "join" | null>(
+    inviteCode ? "join" : null,
+  );
+  const [householdMessage, setHouseholdMessage] = useState("");
+  const householdDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = householdDialog.current;
+    if (householdMode && dialog && !dialog.open) dialog.showModal();
+    if (!householdMode && dialog?.open) dialog.close();
+  }, [householdMode]);
+
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
   const [today, setToday] = useState<string | null>(null);
@@ -82,7 +99,11 @@ export default function HomePage({
             <ListChecks size={19} aria-hidden="true" /> Chores
           </a>
           <a
-            href="#households-title"
+            href={
+              households.length === 1
+                ? `/households/${households[0].id}`
+                : "#households-title"
+            }
             className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 lg:w-full"
           >
             <House size={19} aria-hidden="true" /> Household
@@ -291,43 +312,121 @@ export default function HomePage({
             <div className="grid gap-4">
               <section
                 aria-labelledby="households-title"
-                className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6"
+                className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4"
               >
                 <h2
                   id="households-title"
                   tabIndex={-1}
-                  className="scroll-mt-4 text-2xl font-semibold tracking-tight"
+                  className="scroll-mt-4 text-xl font-semibold tracking-tight"
                 >
                   My households
                 </h2>
                 {households.length === 0 && (
-                  <p className="mt-4 text-[color:var(--dashboard-muted)]">
+                  <p className="mt-1 text-sm text-[color:var(--dashboard-secondary)]">
                     You haven’t joined a household yet.
                   </p>
                 )}
-                <ul className="mt-4 space-y-2">
-                  {households.map(({ id, name }) => (
+                <ul className="space-y-2 not-empty:mt-3">
+                  {households.map(({ id, name, role }) => (
                     <li key={id}>
-                      <button
-                        type="button"
-                        aria-pressed={household === String(id)}
-                        onClick={() =>
-                          setHousehold(
-                            household === String(id) ? "" : String(id),
-                          )
-                        }
-                        className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-[var(--dashboard-background)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] aria-pressed:bg-[var(--dashboard-accent-surface)]"
+                      <a
+                        href={`/households/${id}`}
+                        className="flex w-full items-center gap-3 rounded-xl p-2 hover:bg-[var(--dashboard-background)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
                       >
                         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]">
                           <House size={19} aria-hidden="true" />
                         </span>
                         <span>
-                          <span className="block font-semibold">{name}</span>
+                          <span className="block font-semibold [overflow-wrap:anywhere]">{name}</span>
+                          <span className="block text-sm text-[color:var(--dashboard-muted)]">
+                            {role === "admin" ? "Admin" : "Member"}
+                          </span>
                         </span>
-                      </button>
+                      </a>
                     </li>
                   ))}
                 </ul>
+                <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="household-dialog"
+                    onClick={() => {
+                      setHouseholdMessage("");
+                      setHouseholdMode("create");
+                    }}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#d8fc43] px-3 py-2 text-sm font-semibold text-[#161c10] cursor-pointer hover:brightness-90 focus-visible:outline-2"
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                    Create Household
+                  </button>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="household-dialog"
+                    onClick={() => {
+                      setHouseholdMessage("");
+                      setHouseholdMode("join");
+                    }}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[var(--dashboard-muted)] bg-transparent px-3 py-2 text-sm font-semibold text-[color:var(--dashboard-foreground)] cursor-pointer hover:brightness-90 focus-visible:outline-2"
+                  >
+                    <Users size={18} aria-hidden="true" />
+                    Join Household
+                  </button>
+                </div>
+                <dialog
+                  ref={householdDialog}
+                  id="household-dialog"
+                  aria-labelledby="household-dialog-title"
+                  onClose={() => setHouseholdMode(null)}
+                  className="household-dialog m-auto w-[calc(100%-2rem)] max-w-lg rounded-[1.75rem] border border-[var(--dashboard-control-border)] bg-[var(--dashboard-surface)] text-[color:var(--dashboard-foreground)] shadow-[0_24px_90px_-12px_#000b,0_0_40px_var(--dashboard-shadow)] backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+                >
+                  {householdMode && (
+                    <>
+                      <div className="flex items-start justify-between gap-4 border-b border-[var(--dashboard-hero-border)] bg-[radial-gradient(ellipse_at_top_left,var(--dashboard-hero-glow),transparent_70%),linear-gradient(135deg,var(--dashboard-hero-end),var(--dashboard-hero-start))] px-5 py-6 sm:px-7">
+                        <div className="flex items-center gap-4">
+                          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#d8fc43] text-[#161c10] shadow-[0_0_24px_var(--dashboard-shadow)]">
+                            {householdMode === "create" ? (
+                              <Plus size={25} aria-hidden="true" />
+                            ) : (
+                              <Users size={23} aria-hidden="true" />
+                            )}
+                          </span>
+                          <h2
+                            id="household-dialog-title"
+                            className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
+                          >
+                            {householdMode === "create"
+                              ? "Create Household"
+                              : "Join Household"}
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Close"
+                          onClick={() => setHouseholdMode(null)}
+                          className="shrink-0 cursor-pointer rounded-full border border-[var(--dashboard-control-border)] bg-[var(--dashboard-surface)] p-2 hover:bg-[var(--dashboard-accent-surface)] focus-visible:outline-2"
+                        >
+                          <X size={20} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <HouseholdForm
+                        key={householdMode}
+                        mode={householdMode}
+                        inviteCode={inviteCode}
+                        onSuccess={(message) => {
+                          setHouseholdMode(null);
+                          setHouseholdMessage(message);
+                        }}
+                      />
+                    </>
+                  )}
+                </dialog>
+                {householdMessage && (
+                  <p role="status" className="mt-3 text-sm [overflow-wrap:anywhere]">
+                    {householdMessage}
+                  </p>
+                )}
               </section>
 
               <section

@@ -14,17 +14,19 @@ import { redirect } from "next/navigation";
 import { Subject } from "@/server/models/auth";
 import { createSupabaseServerClient } from "@/utils/supabase/clients/server";
 
-export async function requireUser(): Promise<Subject> {
+export async function getSignedInUser(): Promise<Subject | null> {
   // Create the Supabase client that works specifically on the server.
   const supabase = await createSupabaseServerClient();
 
   // Attempt to load the user data.
   const { data: userData, error: userError } = await supabase.auth.getClaims();
 
-  // If the user is not logged in, redirect them to the login page.
-  if (userError || !userData) {
-    redirect("/login");
-  }
-
+  if (userError || !userData?.claims.sub) return null;
   return { id: userData.claims.sub };
+}
+
+export async function requireUser(loginPath = "/login"): Promise<Subject> {
+  const user = await getSignedInUser();
+  if (!user) redirect(loginPath);
+  return user;
 }

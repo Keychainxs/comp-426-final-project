@@ -14,11 +14,22 @@ import { createSupabaseComponentClient } from "@/utils/supabase/clients/componen
 import { api } from "@/utils/trpc/api";
 import { AtSign, Box } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { householdInvitePath } from "@/utils/household-invites";
 import { APP_NAME } from "@/utils/config";
 
 export default function SignUpPage() {
+  return (
+    <Suspense>
+      <SignUpPageContent />
+    </Suspense>
+  );
+}
+
+function SignUpPageContent() {
+  const invite = useSearchParams().get("invite");
+  const inviteQuery = invite ? `?${new URLSearchParams({ invite })}` : "";
   // Create necessary hooks for clients and providers.
   const router = useRouter();
   const supabase = createSupabaseComponentClient();
@@ -52,7 +63,7 @@ export default function SignUpPage() {
       {
         onSuccess: () => {
           apiUtils.invalidate();
-          router.push("/");
+          router.push(invite ? householdInvitePath(invite) : "/");
         },
 
         onError: (err) => {
@@ -79,7 +90,7 @@ export default function SignUpPage() {
               <h1 className="text-xl font-bold">Welcome to {APP_NAME}!</h1>
               <div className="text-center text-sm">
                 Already have an account?{" "}
-                <Link href="/login" className="underline underline-offset-4">
+                <Link href={`/login${inviteQuery}`} className="underline underline-offset-4">
                   Log in here!
                 </Link>
               </div>

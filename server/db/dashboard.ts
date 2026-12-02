@@ -1,5 +1,6 @@
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db } from "./index";
+import { listHouseholds } from "./households";
 import {
   choreAssignmentsTable as assignments,
   choresTable as chores,
@@ -17,13 +18,15 @@ function assignmentScope(userId: string) {
 }
 
 export async function loadDashboard(userId: string) {
+  const memberAssignmentIds = db
+    .select({ id: assignments.id })
+    .from(assignments)
+    .innerJoin(chores, eq(chores.id, assignments.choreId))
+    .innerJoin(members, eq(members.householdId, chores.householdId))
+    .where(eq(members.userId, userId));
+
   const [householdRows, choreRows, swapRows] = await Promise.all([
-    db
-      .select({ id: households.id, name: households.name })
-      .from(members)
-      .innerJoin(households, eq(households.id, members.householdId))
-      .where(eq(members.userId, userId))
-      .orderBy(asc(households.name), asc(households.id)),
+    listHouseholds(userId),
     db
       .select({
         id: assignments.id,
@@ -45,6 +48,8 @@ export async function loadDashboard(userId: string) {
       .where(
         and(
           eq(swaps.status, "pending"),
+          inArray(swaps.requesterAssignmentId, memberAssignmentIds),
+          inArray(swaps.recipientAssignmentId, memberAssignmentIds),
           or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId)),
         ),
       ),

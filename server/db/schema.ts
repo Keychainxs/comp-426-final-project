@@ -53,12 +53,15 @@ export const swapStatusEnum = pgEnum("swap_status", [
 ]);
 
 /**
+ * Access goes through the server connection. RLS blocks direct browser
+ * access, including profile writes that could cascade to household data.
+ *
  * Defines the `profiles` database table with the following fields:
  * - `id` (text, primary key)
  * - `name` (text, required)
  * - `handle` (text, required)
  */
-export const profilesTable = pgTable("profiles", {
+export const profilesTable = pgTable.withRLS("profiles", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   handle: text("handle").notNull(),
@@ -72,7 +75,7 @@ export const profilesTable = pgTable("profiles", {
  * - `createdBy` (text, foreign key to the `profilesTable.id` column)
  * - `createdAt` (timestamp, default=now())
  */
-export const householdsTable = pgTable("households", {
+export const householdsTable = pgTable.withRLS("households", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   inviteCode: text("invite_code").notNull().unique(),
@@ -94,7 +97,7 @@ export const householdsTable = pgTable("households", {
  * users. The composite primary key (householdId, userId) means a user can
  * only be in the same household once.
  */
-export const householdMembersTable = pgTable(
+export const householdMembersTable = pgTable.withRLS(
   "household_members",
   {
     householdId: integer("household_id")
@@ -125,7 +128,7 @@ export const householdMembersTable = pgTable(
  * NOTE: Postgres cannot put a foreign key on an array, so the IDs inside
  * `rotationOrder` must be checked by the API procedures that write them.
  */
-export const choresTable = pgTable("chores", {
+export const choresTable = pgTable.withRLS("chores", {
   id: serial("id").primaryKey(),
   householdId: integer("household_id")
     .notNull()
@@ -153,7 +156,7 @@ export const choresTable = pgTable("chores", {
  * - `dueDate` (date, required)
  * - `completed` (boolean, default=false)
  */
-export const choreAssignmentsTable = pgTable("chore_assignments", {
+export const choreAssignmentsTable = pgTable.withRLS("chore_assignments", {
   id: serial("id").primaryKey(),
   choreId: integer("chore_id")
     .notNull()
@@ -174,7 +177,7 @@ export const choreAssignmentsTable = pgTable("chore_assignments", {
  * - `recipientId` (text, foreign key to the `profilesTable.id` column)
  * - `status` (swap_status, default="pending")
  */
-export const swapRequestsTable = pgTable("swap_requests", {
+export const swapRequestsTable = pgTable.withRLS("swap_requests", {
   id: serial("id").primaryKey(),
   requesterAssignmentId: integer("requester_assignment_id")
     .notNull()
