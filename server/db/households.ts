@@ -35,6 +35,7 @@ export function loadHousehold(userId: string, householdId: number) {
       const [household] = await tx
         .select({
           name: householdsTable.name,
+          role: householdMembersTable.role,
           inviteCode: sql<
             string | null
           >`case when ${householdMembersTable.role} = 'admin' then ${householdsTable.inviteCode} end`,
@@ -160,4 +161,44 @@ export async function joinHousehold(userId: string, input: unknown) {
   });
 
   return result ?? { error: "This household invite is invalid." };
+}
+
+export function removeHouseholdMember(
+  callerId: string,
+  householdId: number,
+  memberId: string,
+) {
+  return db.transaction(
+    async (tx) => {
+      // Serialize removals so concurrent requests check the latest admin roster.
+      const [household] = await tx
+        .select({ id: householdsTable.id })
+        .from(householdsTable)
+        .where(eq(householdsTable.id, householdId))
+        .for("no key update");
+
+      if (!household) return "forbidden";
+
+      const membershipScope = eq(
+        householdMembersTable.householdId,
+        householdId,
+      );
+      const admins = await tx
+        .select({ userId: householdMembersTable.userId })
+        .from(householdMembersTable)
+        .where(and(membershipScope, eq(householdMembersTable.role, "admin")));
+
+      if (!admins.some(({ userId }) => userId === callerId)) return "forbidden";
+      if (callerId === memberId && admins.length === 1) return "last-admin";
+
+      await tx
+        .delete(householdMembersTable)
+        .where(
+          and(membershipScope, eq(householdMembersTable.userId, memberId)),
+        );
+
+      return "removed";
+    },
+    { isolationLevel: "read committed" },
+  );
 }
