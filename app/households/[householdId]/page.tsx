@@ -2,7 +2,7 @@ import { ArrowLeft, House, ListChecks, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ModeToggle } from "@/components/ui/mode-toggle";
-import { loadHousehold } from "@/server/db/household-details";
+import { loadHousehold } from "@/server/db/households";
 import { requireUser } from "@/utils/supabase/auth";
 import { HouseholdInvite } from "./household-invite";
 
