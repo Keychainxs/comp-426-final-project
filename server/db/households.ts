@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   choreAssignmentsTable,
@@ -95,7 +95,7 @@ export function loadHousehold(userId: string, householdId: number) {
           and(
             eq(choresTable.householdId, householdId),
             or(
-              ne(choresTable.status, "archived"),
+              eq(choresTable.status, "active"),
               eq(choreAssignmentsTable.completed, true),
             ),
           ),

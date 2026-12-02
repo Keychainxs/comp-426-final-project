@@ -101,6 +101,65 @@ function dashboardFixture() {
   return { loadDashboard, completeAssignment, captured, schema, dialect };
 }
 
+function householdFixture() {
+  const schema = loadModule("server/db/schema.ts");
+  const captured = {};
+  const dialect = new PgDialect();
+  let selectCount = 0;
+  const db = {
+    transaction: (callback) =>
+      callback({
+        select: () => {
+          const queryIndex = selectCount++;
+          let source;
+          const query = {
+            from(table) {
+              source = table;
+              return this;
+            },
+            innerJoin() {
+              return this;
+            },
+            leftJoin() {
+              return this;
+            },
+            where(condition) {
+              if (source === schema.choresTable) {
+                captured.householdCondition = condition;
+              }
+              return this;
+            },
+            orderBy() {
+              return this;
+            },
+            then(resolve, reject) {
+              return Promise.resolve(
+                queryIndex === 0
+                  ? [
+                      {
+                        name: "Household",
+                        role: "member",
+                        timeZone: "UTC",
+                        inviteCode: null,
+                      },
+                    ]
+                  : [],
+              ).then(resolve, reject);
+            },
+          };
+          return query;
+        },
+      }),
+  };
+  const { loadHousehold } = loadModule("server/db/households.ts", {
+    "@/server/db": { db },
+    "@/server/db/schema": schema,
+    "@/utils/household-invites": { inviteCodeFromInput: (value) => value },
+  });
+
+  return { loadHousehold, captured, dialect };
+}
+
 test("dashboard open work includes only active chores but retains completed history", async () => {
   const { loadDashboard, captured, dialect } = dashboardFixture();
 
@@ -123,4 +182,15 @@ test("completing an assignment requires its chore to be active", async () => {
   assert.match(query.sql, /"chores"\."status" = \$4/);
   assert.deepEqual(captured.completion.values.completed, true);
   assert.ok(captured.completion.values.completedAt instanceof Date);
+});
+
+test("household history includes only active open chores and completed history", async () => {
+  const { loadHousehold, captured, dialect } = householdFixture();
+
+  await loadHousehold("member-1", 42);
+
+  const query = dialect.sqlToQuery(captured.householdCondition);
+  assert.deepEqual(query.params, [42, "active", true]);
+  assert.match(query.sql, /"chores"\."status" = \$2/);
+  assert.match(query.sql, /"chore_assignments"\."completed" = \$3/);
 });
