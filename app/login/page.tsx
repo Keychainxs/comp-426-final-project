@@ -78,11 +78,11 @@ function LoginPageContent() {
                   <Box className="size-6" />
                 </div>
               </a>
-              <h1 className="text-xl font-bold">Log in to {APP_NAME}</h1>
+              <h1 className="text-xl font-bold">Log In to {APP_NAME}</h1>
               <div className="text-center text-sm">
-                Don&apos;t have an account?{" "}
+                Don&apos;t Have an Account?{" "}
                 <Link href={`/signup${inviteQuery}`} className="underline underline-offset-4">
-                  Sign up here!
+                  Sign Up Here!
                 </Link>
               </div>
             </div>

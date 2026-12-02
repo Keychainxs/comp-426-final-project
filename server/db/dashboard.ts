@@ -33,6 +33,7 @@ export async function loadDashboard(userId: string) {
         name: chores.name,
         householdId: households.id,
         household: households.name,
+        timeZone: households.timeZone,
         dueDate: assignments.dueDate,
         completed: assignments.completed,
       })

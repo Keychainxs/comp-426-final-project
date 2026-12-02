@@ -5,7 +5,7 @@ export async function POST(request: Request) {
   const user = await getSignedInUser();
   if (!user)
     return Response.json(
-      { error: "Sign in to join a household." },
+      { error: "Sign In to Join a Household." },
       { status: 401 },
     );
 

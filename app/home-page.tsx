@@ -11,31 +11,50 @@ import {
   ListChecks,
   MoveHorizontal,
   Plus,
-  Settings,
   Users,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ModeToggle } from "@/components/ui/mode-toggle";
+import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
+import { PersonalSettingsLink } from "@/components/personal-settings-link";
+import { dateInTimeZone } from "@/utils/household-dates";
+import {
+  choreFilters,
+  formatDueDate,
+  type ChoreFilter,
+  type parsePersonalPreferences,
+} from "@/utils/personal-preferences";
 import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
 import { markChoreComplete } from "./dashboard-actions";
 import { HouseholdForm } from "./household-form";
 
-type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & { inviteCode: string };
+type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
+  inviteCode: string;
+  preferences: ReturnType<typeof parsePersonalPreferences>;
+};
 
 export default function HomePage({
   chores,
   households,
   pendingSwaps,
   inviteCode,
+  preferences,
 }: HomePageProps) {
   const { data: profile } = api.profiles.getAuthedUserProfile.useQuery(
     undefined,
     { retry: false },
   );
-  const [household, setHousehold] = useState("");
+  const [selectedHousehold, setHousehold] = useState(preferences.householdId);
+  const [choreFilter, setChoreFilter] = useState<ChoreFilter>(
+    preferences.choreFilter,
+  );
+  const household = households.some(
+    ({ id }) => String(id) === selectedHousehold,
+  )
+    ? selectedHousehold
+    : "";
   const [householdMode, setHouseholdMode] = useState<"create" | "join" | null>(
     inviteCode ? "join" : null,
   );
@@ -50,27 +69,39 @@ export default function HomePage({
 
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
-  const [today, setToday] = useState<string | null>(null);
+  const [now, setNow] = useState<Date | null>(null);
   const firstName = profile?.name?.trim().split(/\s+/)[0];
   useEffect(() => {
-    function updateToday() {
-      const date = new Date();
-      setToday(
-        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
-      );
-    }
-
-    updateToday();
-    const interval = setInterval(updateToday, 60_000);
+    const updateNow = () => setNow(new Date());
+    updateNow();
+    const interval = setInterval(updateNow, 60_000);
     return () => clearInterval(interval);
   }, []);
-  const visibleChores = chores.filter(
-    (chore) => !household || String(chore.householdId) === household,
+
+  const todayByZone = new Map<string, string>();
+  if (now) {
+    for (const { timeZone } of chores) {
+      if (!todayByZone.has(timeZone)) {
+        todayByZone.set(timeZone, dateInTimeZone(now, timeZone));
+      }
+    }
+  }
+  const datedChores = chores.map((chore) => ({
+    ...chore,
+    today: todayByZone.get(chore.timeZone) ?? null,
+  }));
+  const visibleChores = datedChores.filter(
+    (chore) =>
+      (!household || String(chore.householdId) === household) &&
+      (choreFilter === "all" ||
+        chore.completed === (choreFilter === "completed")),
   );
-  const unfinished = chores.filter((chore) => !chore.completed);
-  const dueToday = unfinished.filter((chore) => chore.dueDate === today).length;
+  const unfinished = datedChores.filter((chore) => !chore.completed);
+  const dueToday = unfinished.filter(
+    ({ dueDate, today }) => dueDate === today,
+  ).length;
   const overdue = unfinished.filter(
-    (chore) => today !== null && chore.dueDate < today,
+    ({ dueDate, today }) => today !== null && dueDate < today,
   ).length;
 
   function finishChore(id: number) {
@@ -81,7 +112,7 @@ export default function HomePage({
       } catch {
         // Keep the assignment visible when the write fails.
       }
-      setError("Couldn’t complete this chore. Please try again.");
+      setError("Couldn’t Complete This Chore. Please Try Again.");
     });
   }
 
@@ -98,25 +129,8 @@ export default function HomePage({
           >
             <ListChecks size={19} aria-hidden="true" /> Chores
           </a>
-          <a
-            href={
-              households.length === 1
-                ? `/households/${households[0].id}`
-                : "#households-title"
-            }
-            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 lg:w-full"
-          >
-            <House size={19} aria-hidden="true" /> Household
-          </a>
-          <details className="relative lg:w-full">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-              <Settings size={19} aria-hidden="true" /> Settings
-            </summary>
-            <div className="mt-2 flex min-w-36 items-center justify-between gap-2 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] py-1 pr-1 pl-3 text-sm sm:absolute sm:left-0 sm:z-20 lg:static">
-              <span>Appearance</span>
-              <ModeToggle />
-            </div>
-          </details>
+          <HouseholdSidebarLink households={households} />
+          <PersonalSettingsLink />
         </nav>
 
         <div className="min-w-0">
@@ -130,17 +144,17 @@ export default function HomePage({
             />
             <div className="relative max-w-xl">
               <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--dashboard-accent)]/30 bg-[var(--dashboard-accent)]/10 px-3 py-1.5 text-sm font-semibold text-[color:var(--dashboard-accent)]">
-                <House size={17} aria-hidden="true" /> Your chore dashboard
+                <House size={17} aria-hidden="true" /> Your Chore Dashboard
               </p>
               <h1
                 id="dashboard-title"
                 className="text-4xl leading-[1.02] font-bold tracking-[-0.055em] [overflow-wrap:anywhere] sm:text-6xl xl:text-7xl"
               >
-                {firstName ? `Welcome home, ${firstName}.` : "Welcome home."}
+                {firstName ? `Welcome Home, ${firstName}.` : "Welcome Home."}
               </h1>
               <p className="mt-4 max-w-sm text-base leading-relaxed text-[color:var(--dashboard-secondary)] sm:text-lg">
-                See what’s due across your households and check off chores as
-                you go.
+                See What’s Due Across Your Households and Check Off Chores as
+                You Go.
               </p>
             </div>
             <div
@@ -158,14 +172,14 @@ export default function HomePage({
           <dl className="mt-6 grid gap-3 sm:grid-cols-3">
             {[
               {
-                label: "Due today",
+                label: "Due Today",
                 value: dueToday,
                 icon: CalendarDays,
                 color:
                   "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]",
               },
               {
-                label: "Chores remaining",
+                label: "Chores Remaining",
                 value: unfinished.length,
                 icon: ClipboardList,
                 color:
@@ -213,27 +227,43 @@ export default function HomePage({
                   tabIndex={-1}
                   className="scroll-mt-4 text-2xl font-semibold tracking-tight"
                 >
-                  My chores
+                  My Chores
                 </h2>
-                <div className="relative">
+                <div className="flex min-w-0 flex-wrap gap-2">
                   <select
-                    aria-label="Filter chores by household"
-                    value={household}
-                    onChange={(event) => setHousehold(event.target.value)}
-                    className="max-w-full appearance-none rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] py-2 pr-9 pl-3 text-sm font-medium text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
+                    aria-label="Filter Chores by Completion Status"
+                    value={choreFilter}
+                    onChange={(event) =>
+                      setChoreFilter(event.target.value as ChoreFilter)
+                    }
+                    className="max-w-full rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] px-3 py-2 text-sm font-medium text-[color:var(--dashboard-control-text)]"
                   >
-                    <option value="">All households</option>
-                    {households.map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
+                    {Object.entries(choreFilters).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
                       </option>
                     ))}
                   </select>
-                  <ChevronDown
-                    aria-hidden="true"
-                    size={16}
-                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--dashboard-muted)]"
-                  />
+                  <div className="relative min-w-0">
+                    <select
+                      aria-label="Filter Chores by Household"
+                      value={household}
+                      onChange={(event) => setHousehold(event.target.value)}
+                      className="max-w-full appearance-none rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] py-2 pr-9 pl-3 text-sm font-medium text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
+                    >
+                      <option value="">All Households</option>
+                      {households.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      size={16}
+                      className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--dashboard-muted)]"
+                    />
+                  </div>
                 </div>
               </div>
               {error && (
@@ -252,18 +282,20 @@ export default function HomePage({
                     className="shrink-0 text-[color:var(--dashboard-accent)]"
                   />
                   <p className="text-[color:var(--dashboard-muted)]">
-                    No chores assigned yet.
+                    {chores.length
+                      ? "No Chores Match These Filters."
+                      : "No Chores Assigned Yet."}
                   </p>
                 </div>
               )}
               <ul className="mt-3 divide-y divide-[var(--dashboard-divider)]">
                 {visibleChores.map(
-                  ({ id, name, household, dueDate, completed }) => (
+                  ({ id, name, household, dueDate, completed, today }) => (
                     <li key={id} className="flex items-center gap-3 py-3.5">
                       <button
                         type="button"
                         aria-label={
-                          completed ? `${name} completed` : `Complete ${name}`
+                          completed ? `${name} Completed` : `Complete ${name}`
                         }
                         disabled={completed || saving}
                         onClick={() => finishChore(id)}
@@ -292,13 +324,13 @@ export default function HomePage({
                           {completed ? (
                             "Done"
                           ) : today !== null && dueDate === today ? (
-                            "Due today"
+                            "Due Today"
                           ) : (
                             <time dateTime={dueDate}>
                               {today !== null && dueDate < today
                                 ? "Overdue · "
                                 : ""}
-                              {dueDate}
+                              {formatDueDate(dueDate, preferences.dateFormat)}
                             </time>
                           )}
                         </span>
@@ -319,11 +351,11 @@ export default function HomePage({
                   tabIndex={-1}
                   className="scroll-mt-4 text-xl font-semibold tracking-tight"
                 >
-                  My households
+                  My Households
                 </h2>
                 {households.length === 0 && (
                   <p className="mt-1 text-sm text-[color:var(--dashboard-secondary)]">
-                    You haven’t joined a household yet.
+                    You Haven’t Joined a Household Yet.
                   </p>
                 )}
                 <ul className="space-y-2 not-empty:mt-3">
@@ -337,7 +369,9 @@ export default function HomePage({
                           <House size={19} aria-hidden="true" />
                         </span>
                         <span>
-                          <span className="block font-semibold [overflow-wrap:anywhere]">{name}</span>
+                          <span className="block font-semibold [overflow-wrap:anywhere]">
+                            {name}
+                          </span>
                           <span className="block text-sm text-[color:var(--dashboard-muted)]">
                             {role === "admin" ? "Admin" : "Member"}
                           </span>
@@ -355,7 +389,7 @@ export default function HomePage({
                       setHouseholdMessage("");
                       setHouseholdMode("create");
                     }}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#d8fc43] px-3 py-2 text-sm font-semibold text-[#161c10] cursor-pointer hover:brightness-90 focus-visible:outline-2"
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d8fc43] px-3 py-2 text-sm font-semibold text-[#161c10] hover:brightness-90 focus-visible:outline-2"
                   >
                     <Plus size={18} aria-hidden="true" />
                     Create Household
@@ -368,7 +402,7 @@ export default function HomePage({
                       setHouseholdMessage("");
                       setHouseholdMode("join");
                     }}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[var(--dashboard-muted)] bg-transparent px-3 py-2 text-sm font-semibold text-[color:var(--dashboard-foreground)] cursor-pointer hover:brightness-90 focus-visible:outline-2"
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--dashboard-muted)] bg-transparent px-3 py-2 text-sm font-semibold text-[color:var(--dashboard-foreground)] hover:brightness-90 focus-visible:outline-2"
                   >
                     <Users size={18} aria-hidden="true" />
                     Join Household
@@ -423,7 +457,10 @@ export default function HomePage({
                   )}
                 </dialog>
                 {householdMessage && (
-                  <p role="status" className="mt-3 text-sm [overflow-wrap:anywhere]">
+                  <p
+                    role="status"
+                    className="mt-3 text-sm [overflow-wrap:anywhere]"
+                  >
                     {householdMessage}
                   </p>
                 )}
@@ -440,12 +477,12 @@ export default function HomePage({
                 />
                 <div>
                   <h2 id="swaps-title" className="font-semibold">
-                    Chore swaps
+                    Chore Swaps
                   </h2>
                   <p className="mt-0.5 text-sm text-[color:var(--dashboard-muted)]">
                     {pendingSwaps === 0
-                      ? "No pending swap requests."
-                      : `${pendingSwaps} pending ${pendingSwaps === 1 ? "request" : "requests"}.`}
+                      ? "No Pending Swap Requests."
+                      : `${pendingSwaps} Pending ${pendingSwaps === 1 ? "Request" : "Requests"}.`}
                   </p>
                 </div>
               </section>

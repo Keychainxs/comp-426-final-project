@@ -17,14 +17,14 @@ export function RemoveMemberButton({
   const [pending, startTransition] = useTransition();
 
   function confirmRemoval() {
-    if (!window.confirm(`Remove ${memberName} from this household?`)) return;
+    if (!window.confirm(`Remove ${memberName} from This Household?`)) return;
 
     setError("");
     startTransition(async () => {
       try {
         setError((await removeMember(householdId, memberId)) ?? "");
       } catch {
-        setError("Could not remove the member. Try again.");
+        setError("Could Not Remove the Member. Try Again.");
       }
     });
   }
@@ -35,11 +35,11 @@ export function RemoveMemberButton({
         type="button"
         size="sm"
         variant="outline"
-        aria-label={`Remove member: ${memberName}`}
+        aria-label={`Remove Member: ${memberName}`}
         disabled={pending}
         onClick={confirmRemoval}
       >
-        {pending ? "Removing…" : "Remove member"}
+        {pending ? "Removing…" : "Remove Member"}
       </Button>
       {error && (
         <p role="alert" className="text-destructive mt-2 text-sm">

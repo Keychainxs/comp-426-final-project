@@ -36,6 +36,7 @@ export function loadHousehold(userId: string, householdId: number) {
         .select({
           name: householdsTable.name,
           role: householdMembersTable.role,
+          timeZone: householdsTable.timeZone,
           inviteCode: sql<
             string | null
           >`case when ${householdMembersTable.role} = 'admin' then ${householdsTable.inviteCode} end`,
@@ -102,10 +103,15 @@ export function loadHousehold(userId: string, householdId: number) {
   );
 }
 
-export async function createHousehold(userId: string, input: unknown) {
+function parseHouseholdName(input: unknown) {
   const name = typeof input === "string" ? input.trim() : "";
-  if (!name || name.length > 100 || name.includes("\0")) {
-    return { error: "Enter a household name between 1 and 100 characters." };
+  return name && name.length <= 100 && !name.includes("\0") ? name : null;
+}
+
+export async function createHousehold(userId: string, input: unknown) {
+  const name = parseHouseholdName(input);
+  if (!name) {
+    return { error: "Enter a Household Name Between 1 and 100 Characters." };
   }
 
   return db.transaction(async (tx) => {
@@ -134,7 +140,7 @@ export async function joinHousehold(userId: string, input: unknown) {
   const inviteCode =
     typeof input === "string" ? inviteCodeFromInput(input) : "";
   if (!inviteCode || inviteCode.includes("\0")) {
-    return { error: "Enter a valid household invite link or code." };
+    return { error: "Enter a Valid Household Invite Link or Code." };
   }
 
   const result = await db.transaction(async (tx) => {
@@ -160,13 +166,26 @@ export async function joinHousehold(userId: string, input: unknown) {
     return { household, alreadyMember: inserted.length === 0 };
   });
 
-  return result ?? { error: "This household invite is invalid." };
+  return result ?? { error: "This Household Invite Is Invalid." };
 }
 
 export function removeHouseholdMember(
   callerId: string,
   householdId: number,
   memberId: string,
+) {
+  return removeMembership(householdId, callerId, memberId, true);
+}
+
+export function leaveHousehold(userId: string, householdId: number) {
+  return removeMembership(householdId, userId, userId, false);
+}
+
+function removeMembership(
+  householdId: number,
+  callerId: string,
+  memberId: string,
+  requiresAdmin: boolean,
 ) {
   return db.transaction(
     async (tx) => {
@@ -188,16 +207,113 @@ export function removeHouseholdMember(
         .from(householdMembersTable)
         .where(and(membershipScope, eq(householdMembersTable.role, "admin")));
 
-      if (!admins.some(({ userId }) => userId === callerId)) return "forbidden";
-      if (callerId === memberId && admins.length === 1) return "last-admin";
+      const callerIsAdmin = admins.some(({ userId }) => userId === callerId);
+      if (requiresAdmin && !callerIsAdmin) return "forbidden";
+      if (callerIsAdmin && callerId === memberId && admins.length === 1) {
+        return "last-admin";
+      }
 
-      await tx
+      const removal = tx
         .delete(householdMembersTable)
         .where(
           and(membershipScope, eq(householdMembersTable.userId, memberId)),
         );
 
+      if (!requiresAdmin) {
+        const [membership] = await removal.returning({
+          userId: householdMembersTable.userId,
+        });
+        return membership ? "removed" : "forbidden";
+      }
+
+      await removal;
       return "removed";
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+
+async function lockHouseholdForAdmin(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  userId: string,
+  householdId: number,
+) {
+  // Use the same household-first lock order as membership changes.
+  const [household] = await tx
+    .select({ name: householdsTable.name })
+    .from(householdsTable)
+    .where(eq(householdsTable.id, householdId))
+    .for("update");
+
+  if (!household) return undefined;
+
+  const [admin] = await tx
+    .select({ userId: householdMembersTable.userId })
+    .from(householdMembersTable)
+    .where(
+      and(
+        eq(householdMembersTable.householdId, householdId),
+        eq(householdMembersTable.userId, userId),
+        eq(householdMembersTable.role, "admin"),
+      ),
+    )
+    .for("update");
+
+  return admin ? household : undefined;
+}
+
+export function renameHousehold(
+  userId: string,
+  householdId: number,
+  input: unknown,
+) {
+  const name = parseHouseholdName(input);
+  if (!name) return "invalid-name";
+
+  return updateHouseholdForAdmin(userId, householdId, { name });
+}
+
+export function resetHouseholdInvite(userId: string, householdId: number) {
+  return updateHouseholdForAdmin(userId, householdId, {
+    inviteCode: randomBytes(16).toString("hex"),
+  });
+}
+
+export function updateHouseholdTimeZone(
+  userId: string,
+  householdId: number,
+  input: unknown,
+) {
+  if (typeof input !== "string") return "invalid-time-zone";
+  const timeZone = input.trim();
+  if (!timeZone || /^[+-]/.test(timeZone)) return "invalid-time-zone";
+
+  try {
+    // Use named IANA zones so daylight saving changes are applied automatically.
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    return "invalid-time-zone";
+  }
+
+  return updateHouseholdForAdmin(userId, householdId, { timeZone });
+}
+
+function updateHouseholdForAdmin(
+  userId: string,
+  householdId: number,
+  changes: { name: string } | { inviteCode: string } | { timeZone: string },
+) {
+  return db.transaction(
+    async (tx) => {
+      const household = await lockHouseholdForAdmin(tx, userId, householdId);
+      if (!household) return "forbidden";
+
+      await tx
+        .update(householdsTable)
+        .set(changes)
+        .where(eq(householdsTable.id, householdId));
+
+      return "updated";
     },
     { isolationLevel: "read committed" },
   );
@@ -210,33 +326,15 @@ export function deleteHousehold(
 ) {
   return db.transaction(
     async (tx) => {
-      // Use the same household-first lock order as membership changes.
-      const [household] = await tx
-        .select({ name: householdsTable.name })
-        .from(householdsTable)
-        .where(eq(householdsTable.id, householdId))
-        .for("update");
-
+      const household = await lockHouseholdForAdmin(tx, userId, householdId);
       if (!household) return "forbidden";
-
-      const [admin] = await tx
-        .select({ userId: householdMembersTable.userId })
-        .from(householdMembersTable)
-        .where(
-          and(
-            eq(householdMembersTable.householdId, householdId),
-            eq(householdMembersTable.userId, userId),
-            eq(householdMembersTable.role, "admin"),
-          ),
-        )
-        .for("update");
-
-      if (!admin) return "forbidden";
       if (household.name !== confirmation) return "name-mismatch";
 
       // Foreign keys cascade to household memberships, chores, assignments,
       // and swap requests in the same transaction.
-      await tx.delete(householdsTable).where(eq(householdsTable.id, householdId));
+      await tx
+        .delete(householdsTable)
+        .where(eq(householdsTable.id, householdId));
       return "deleted";
     },
     { isolationLevel: "read committed" },
