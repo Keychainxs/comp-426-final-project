@@ -5,6 +5,7 @@ import { ModeToggle } from "@/components/ui/mode-toggle";
 import { loadHousehold } from "@/server/db/households";
 import { requireUser } from "@/utils/supabase/auth";
 import { HouseholdInvite } from "./household-invite";
+import { RemoveMemberButton } from "./remove-member-button";
 
 const panelClass =
   "min-w-0 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6";
@@ -26,6 +27,10 @@ export default async function HouseholdPage({
   const user = await requireUser();
   const household = await loadHousehold(user.id, id);
   if (!household) notFound();
+
+  const adminCount = household.members.filter(
+    ({ role }) => role === "admin",
+  ).length;
 
   return (
     <main className="chore-dashboard min-h-full rounded-t-[1.75rem] bg-[var(--dashboard-background)] px-4 py-6 text-[color:var(--dashboard-foreground)] sm:px-8 sm:py-10">
@@ -156,15 +161,25 @@ export default async function HouseholdPage({
                   <Users size={20} aria-hidden="true" /> Members
                 </h2>
                 <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                  {household.members.map(({ id, name, role }) => (
+                  {household.members.map(({ id: memberId, name, role }) => (
                     <li
-                      key={id}
+                      key={memberId}
                       className="flex flex-wrap items-baseline justify-between gap-x-3 py-3"
                     >
-                      <span className="font-medium">{name}</span>
-                      <span className={mutedClass}>
-                        {role === "admin" ? "Admin" : "Member"}
-                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium">{name}</p>
+                        <p className={mutedClass}>
+                          {role === "admin" ? "Admin" : "Member"}
+                        </p>
+                      </div>
+                      {household.role === "admin" &&
+                        (memberId !== user.id || adminCount > 1) && (
+                          <RemoveMemberButton
+                            householdId={id}
+                            memberId={memberId}
+                            memberName={name}
+                          />
+                        )}
                     </li>
                   ))}
                 </ul>

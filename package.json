@@ -9,7 +9,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node tests/household-member-removal.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.3",
@@ -50,6 +51,7 @@
     "drizzle-kit": "^1.0.0-rc.5",
     "eslint": "^9",
     "eslint-config-next": "^16.4.3",
+    "jiti": "^2.7.0",
     "postcss": "^8.5.6",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.14",
