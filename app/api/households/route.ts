@@ -5,7 +5,7 @@ export async function GET() {
   const user = await getSignedInUser();
   if (!user)
     return Response.json(
-      { error: "Sign in to view your households." },
+      { error: "Sign In to View Your Households." },
       { status: 401 },
     );
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const user = await getSignedInUser();
   if (!user)
     return Response.json(
-      { error: "Sign in to create a household." },
+      { error: "Sign In to Create a Household." },
       { status: 401 },
     );
 

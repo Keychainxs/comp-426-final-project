@@ -15,14 +15,14 @@ export async function removeMember(householdId: number, memberId: string) {
     !memberId ||
     memberId.includes("\0")
   ) {
-    return "Invalid household or member.";
+    return "Invalid Household or Member.";
   }
 
   const result = await removeHouseholdMember(user.id, householdId, memberId);
   if (result === "forbidden")
-    return "Only household admins can remove members.";
+    return "Only Household Admins Can Remove Members.";
   if (result === "last-admin")
-    return "The last admin cannot leave the household.";
+    return "The Last Admin Cannot Leave the Household.";
 
   revalidatePath(`/households/${householdId}`);
   revalidatePath("/");

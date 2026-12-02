@@ -4,7 +4,15 @@ import { createJiti } from "jiti";
 
 const load = createJiti(import.meta.url, { tsconfigPaths: true });
 const { client } = load("../server/db/index.ts");
-const { removeHouseholdMember } = load("../server/db/households.ts");
+const { dateInTimeZone } = load("../utils/household-dates.ts");
+const {
+  joinHousehold,
+  leaveHousehold,
+  removeHouseholdMember,
+  renameHousehold,
+  resetHouseholdInvite,
+  updateHouseholdTimeZone,
+} = load("../server/db/households.ts");
 
 const householdId = 42;
 const adminId = "admin";
@@ -13,21 +21,23 @@ const memberId = "member";
 
 function stubTransaction(
   t,
-  { householdExists = true, admins = [adminId] } = {},
+  { householdExists = true, admins = [adminId], removedMember, respond } = {},
 ) {
   const queries = [];
   const responses = [
     [],
     householdExists ? [[householdId]] : [],
     admins.map((id) => [id]),
-    [],
+    removedMember ? [[removedMember]] : [],
   ];
 
   const begin = t.mock.method(client, "begin", async (runTransaction) =>
     runTransaction({
       unsafe(sql, params) {
         queries.push({ sql, params });
-        const result = Promise.resolve(responses.shift());
+        const result = Promise.resolve(
+          respond ? respond(sql, params) : responses.shift(),
+        );
         return Object.assign(result, { values: () => result });
       },
     }),
@@ -103,4 +113,168 @@ test("locks the household before checking admins and scopes deletion to the requ
     /^delete from "household_members" where .*"household_id" = \$1\)? and .*"user_id" = \$2/i,
   );
   assert.deepEqual(queries[3].params, [householdId, memberId]);
+});
+
+test("renaming rejects invalid names before opening a transaction", async (t) => {
+  const { begin } = stubTransaction(t);
+
+  for (const name of [null, "  ", "x".repeat(101), "Apt\0"]) {
+    assert.equal(
+      await renameHousehold(adminId, householdId, name),
+      "invalid-name",
+    );
+  }
+  assert.equal(begin.mock.callCount(), 0);
+});
+
+test("renaming rejects a member without admin access", async (t) => {
+  const { queries } = stubTransaction(t, { admins: [] });
+
+  assert.equal(
+    await renameHousehold(memberId, householdId, "New name"),
+    "forbidden",
+  );
+  assert.equal(queries.length, 3);
+  assert.deepEqual(queries[2].params, [householdId, memberId, "admin"]);
+});
+
+test("renaming updates only the requested household with the trimmed name", async (t) => {
+  const { queries } = stubTransaction(t);
+
+  assert.equal(
+    await renameHousehold(adminId, householdId, " New name "),
+    "updated",
+  );
+  assert.equal(queries.length, 4);
+  assert.match(
+    queries[3].sql,
+    /^update "households" set "name" = .*where .*"id" =/i,
+  );
+  assert.deepEqual(queries[3].params, ["New name", householdId]);
+});
+
+test("only admins can reset the invite link or change the time zone", async (t) => {
+  for (const [label, change] of [
+    ["invite reset", () => resetHouseholdInvite(memberId, householdId)],
+    [
+      "time zone",
+      () => updateHouseholdTimeZone(memberId, householdId, "America/New_York"),
+    ],
+  ]) {
+    await t.test(label, async (t) => {
+      const { queries } = stubTransaction(t, { admins: [] });
+
+      assert.equal(await change(), "forbidden");
+      assert.equal(queries.length, 3);
+      assert.deepEqual(queries[2].params, [householdId, memberId, "admin"]);
+    });
+  }
+});
+
+test("reset replaces the invite code used by the join lookup", async (t) => {
+  const oldCode = "original-invite";
+  let activeCode = oldCode;
+  stubTransaction(t, {
+    respond(sql, params) {
+      if (sql.startsWith("set transaction")) return [];
+      if (sql.includes('from "household_members"')) return [[adminId]];
+      if (sql.startsWith('update "households"')) {
+        assert.match(sql, /set "invite_code" = .*where .*"id" =/i);
+        const [newCode, id] = params;
+        assert.equal(id, householdId);
+        assert.match(newCode, /^[0-9a-f]{32}$/);
+        assert.notEqual(newCode, activeCode);
+        activeCode = newCode;
+        return [];
+      }
+      if (sql.includes('from "households"')) {
+        if (sql.includes('"invite_code" =')) {
+          return params[0] === activeCode ? [[householdId, "Apt 4B"]] : [];
+        }
+        assert.deepEqual(params, [householdId]);
+        return [["Apt 4B"]];
+      }
+      assert.match(sql, /^insert into "household_members"/i);
+      return [[householdId]];
+    },
+  });
+
+  assert.equal(await resetHouseholdInvite(adminId, householdId), "updated");
+  assert.deepEqual(await joinHousehold(memberId, oldCode), {
+    error: "This Household Invite Is Invalid.",
+  });
+  assert.deepEqual(await joinHousehold(memberId, activeCode), {
+    household: { id: householdId, name: "Apt 4B" },
+    alreadyMember: false,
+  });
+});
+
+test("invalid or fixed-offset time zones are rejected before updating", async (t) => {
+  const { begin } = stubTransaction(t);
+
+  for (const zone of [null, "", "Mars/Olympus", "+01:00"]) {
+    assert.equal(
+      await updateHouseholdTimeZone(adminId, householdId, zone),
+      "invalid-time-zone",
+    );
+  }
+  assert.equal(begin.mock.callCount(), 0);
+});
+
+test("an admin can save a named time zone for their household", async (t) => {
+  const { queries } = stubTransaction(t);
+
+  assert.equal(
+    await updateHouseholdTimeZone(adminId, householdId, "America/New_York"),
+    "updated",
+  );
+  assert.match(
+    queries[3].sql,
+    /^update "households" set "time_zone" = .*where .*"id" =/i,
+  );
+  assert.deepEqual(queries[3].params, ["America/New_York", householdId]);
+});
+
+test("household due-date boundaries use the local date and daylight saving", () => {
+  const summer = new Date("2026-07-01T04:15:00Z");
+  const winter = new Date("2026-01-01T04:15:00Z");
+
+  assert.equal(dateInTimeZone(summer, "America/New_York"), "2026-07-01");
+  assert.equal(dateInTimeZone(winter, "America/New_York"), "2025-12-31");
+  assert.equal(dateInTimeZone(winter, "UTC"), "2026-01-01");
+});
+
+test("members can leave by deleting only their own membership", async (t) => {
+  const { queries } = stubTransaction(t, { removedMember: memberId });
+
+  assert.equal(await leaveHousehold(memberId, householdId), "removed");
+  assert.match(queries[1].sql, /for no key update$/i);
+  assert.match(
+    queries[3].sql,
+    /^delete from "household_members" where .*"household_id".*"user_id".*returning/i,
+  );
+  assert.deepEqual(queries[3].params, [householdId, memberId]);
+});
+
+test("the sole admin cannot leave from household settings", async (t) => {
+  const { queries } = stubTransaction(t);
+
+  assert.equal(await leaveHousehold(adminId, householdId), "last-admin");
+  assert.equal(queries.length, 3);
+});
+
+test("an admin can leave when another admin remains", async (t) => {
+  const { queries } = stubTransaction(t, {
+    admins: [adminId, otherAdminId],
+    removedMember: adminId,
+  });
+
+  assert.equal(await leaveHousehold(adminId, householdId), "removed");
+  assert.deepEqual(queries[3].params, [householdId, adminId]);
+});
+
+test("leaving fails if no membership belongs to the caller", async (t) => {
+  stubTransaction(t);
+
+  assert.equal(await leaveHousehold(memberId, householdId), "forbidden");
 });

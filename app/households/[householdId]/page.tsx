@@ -1,19 +1,18 @@
-import { ArrowLeft, House, ListChecks, Settings, Users } from "lucide-react";
+import { ArrowLeft, House, ListChecks, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ModeToggle } from "@/components/ui/mode-toggle";
-import { loadHousehold } from "@/server/db/households";
+import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
+import { PersonalSettingsLink } from "@/components/personal-settings-link";
+import { listHouseholds, loadHousehold } from "@/server/db/households";
+import { loadPersonalPreferences } from "@/server/personal-preferences";
+import { formatDueDate } from "@/utils/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
-import { HouseholdInvite } from "./household-invite";
+import { HouseholdSettings } from "./household-settings";
 import { RemoveMemberButton } from "./remove-member-button";
 
 const panelClass =
   "min-w-0 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6";
 const mutedClass = "text-sm text-[color:var(--dashboard-muted)]";
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
 
 export default async function HouseholdPage({
   params,
@@ -25,7 +24,11 @@ export default async function HouseholdPage({
   if (!/^[1-9]\d*$/.test(householdId) || id > 2_147_483_647) notFound();
 
   const user = await requireUser();
-  const household = await loadHousehold(user.id, id);
+  const [household, { dateFormat }, households] = await Promise.all([
+    loadHousehold(user.id, id),
+    loadPersonalPreferences(user.id),
+    listHouseholds(user.id),
+  ]);
   if (!household) notFound();
 
   const adminCount = household.members.filter(
@@ -45,22 +48,11 @@ export default async function HouseholdPage({
           >
             <ListChecks size={19} aria-hidden="true" /> Chores
           </Link>
-          <a
-            href="#household-title"
-            aria-current="page"
-            className="flex items-center gap-2 rounded-xl bg-[var(--dashboard-accent-surface)] px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-accent)] hover:bg-[var(--dashboard-highlight)] focus-visible:outline-2 lg:w-full"
-          >
-            <House size={19} aria-hidden="true" /> Household
-          </a>
-          <details className="relative lg:w-full">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-              <Settings size={19} aria-hidden="true" /> Settings
-            </summary>
-            <div className="mt-2 flex min-w-36 items-center justify-between gap-2 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] py-1 pr-1 pl-3 text-sm sm:absolute sm:left-0 sm:z-20 lg:static">
-              <span>Appearance</span>
-              <ModeToggle />
-            </div>
-          </details>
+          <HouseholdSidebarLink
+            households={households.map(({ id, name }) => ({ id, name }))}
+            currentHouseholdId={id}
+          />
+          <PersonalSettingsLink />
         </nav>
         <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
           <div className="flex items-center justify-between gap-3">
@@ -69,16 +61,26 @@ export default async function HouseholdPage({
               className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-[color:var(--dashboard-accent)] hover:bg-[var(--dashboard-accent-surface)] focus-visible:outline-2"
             >
               <ArrowLeft size={18} className="shrink-0" aria-hidden="true" />
-              Back to My households
+              Back to My Households
             </Link>
           </div>
 
           <header className="rounded-[1.75rem] border border-[var(--dashboard-hero-border)] bg-linear-to-br from-[var(--dashboard-hero-start)] to-[var(--dashboard-hero-end)] p-6 sm:p-10">
-            <House
-              size={28}
-              className="mb-4 text-[color:var(--dashboard-accent)]"
-              aria-hidden="true"
-            />
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <House
+                size={28}
+                className="shrink-0 text-[color:var(--dashboard-accent)]"
+                aria-hidden="true"
+              />
+              <HouseholdSettings
+                householdId={id}
+                name={household.name}
+                isAdmin={household.role === "admin"}
+                inviteCode={household.inviteCode}
+                timeZone={household.timeZone}
+                canLeave={household.role !== "admin" || adminCount > 1}
+              />
+            </div>
             <h1
               id="household-title"
               className="text-3xl font-bold tracking-tight sm:text-5xl"
@@ -99,7 +101,7 @@ export default async function HouseholdPage({
                 <p
                   className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
                 >
-                  No chores in this household yet.
+                  No Chores in This Household Yet.
                 </p>
               ) : (
                 <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
@@ -132,11 +134,11 @@ export default async function HouseholdPage({
                               <>
                                 Due{" "}
                                 <time dateTime={dueDate}>
-                                  {dateFormatter.format(new Date(dueDate))}
+                                  {formatDueDate(dueDate, dateFormat)}
                                 </time>
                               </>
                             ) : (
-                              "No due date"
+                              "No Due Date"
                             )}
                           </p>
                         </div>
@@ -156,6 +158,7 @@ export default async function HouseholdPage({
               <section aria-labelledby="members-title" className={panelClass}>
                 <h2
                   id="members-title"
+                  tabIndex={-1}
                   className="flex items-center gap-2 text-xl font-semibold"
                 >
                   <Users size={20} aria-hidden="true" /> Members
@@ -184,15 +187,6 @@ export default async function HouseholdPage({
                   ))}
                 </ul>
               </section>
-
-              {household.inviteCode !== null && (
-                <section aria-labelledby="invite-title" className={panelClass}>
-                  <h2 id="invite-title" className="text-xl font-semibold">
-                    Invite to household
-                  </h2>
-                  <HouseholdInvite code={household.inviteCode} />
-                </section>
-              )}
             </div>
           </div>
         </div>

@@ -9,6 +9,7 @@
 
 import { Box, LogOut } from "lucide-react";
 import Link from "next/link";
+import { ModeToggle } from "./ui/mode-toggle";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -18,7 +19,6 @@ import {
 } from "./ui/dropdown-menu";
 import { createSupabaseComponentClient } from "@/utils/supabase/clients/component";
 import { useRouter } from "next/navigation";
-import { ModeToggle } from "./ui/mode-toggle";
 import { api } from "@/utils/trpc/api";
 import { APP_NAME } from "@/utils/config";
 
@@ -40,7 +40,6 @@ export default function Header() {
       </Link>
       {data && (
         <div className="flex items-center gap-3">
-          {/* Dark mode / light mode toggle. */}
           <ModeToggle />
           {/* Dropdown menu for the user, if it exists. */}
           <DropdownMenu>

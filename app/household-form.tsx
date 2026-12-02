@@ -46,14 +46,18 @@ export function HouseholdForm({
 
       onSuccess(
         creating
-          ? `Created ${result.name}. Use Copy invite link to share it.`
+          ? `Created ${result.name}. Use Copy Invite Link to Share It.`
           : result.alreadyMember
-            ? `You already belong to ${result.household.name}.`
+            ? `You Already Belong to ${result.household.name}.`
             : `Joined ${result.household.name}.`,
       );
       router.refresh();
     } catch {
-      setError(`Couldn’t ${mode} the household. Please try again.`);
+      setError(
+        creating
+          ? "Couldn’t Create the Household. Please Try Again."
+          : "Couldn’t Join the Household. Please Try Again.",
+      );
     } finally {
       setPending(false);
     }
@@ -62,7 +66,7 @@ export function HouseholdForm({
   return (
     <form onSubmit={submit} className="grid gap-3 px-5 py-6 sm:px-7">
       <Label htmlFor="household-input">
-        {creating ? "Household name" : "Invite link or code"}
+        {creating ? "Household Name" : "Invite Link or Code"}
       </Label>
       <Input
         id="household-input"

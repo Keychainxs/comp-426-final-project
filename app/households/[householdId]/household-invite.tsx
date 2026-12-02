@@ -15,12 +15,14 @@ export function HouseholdInvite({ code }: { code: string }) {
             window.location.origin,
           ).href;
 
+    const label = kind === "code" ? "Code" : "Link";
+
     setMessage("");
     try {
       await navigator.clipboard.writeText(value);
-      setMessage(`Invite ${kind} copied.`);
+      setMessage(`Invite ${label} Copied.`);
     } catch {
-      window.prompt(`Copy this household invite ${kind}`, value);
+      window.prompt(`Copy This Household Invite ${label}`, value);
     }
   }
 
@@ -35,14 +37,14 @@ export function HouseholdInvite({ code }: { code: string }) {
           variant="outline"
           onClick={() => copyInvite("code")}
         >
-          Copy invite code
+          Copy Invite Code
         </Button>
         <Button
           type="button"
           variant="outline"
           onClick={() => copyInvite("link")}
         >
-          Copy invite link
+          Copy Invite Link
         </Button>
       </div>
       <p

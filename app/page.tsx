@@ -11,6 +11,7 @@
  */
 
 import { loadDashboard } from "@/server/db/dashboard";
+import { loadPersonalPreferences } from "@/server/personal-preferences";
 import HomePage from "./home-page";
 import { requireUser } from "@/utils/supabase/auth";
 
@@ -22,8 +23,20 @@ export default async function Page({
   const { invite } = await searchParams;
   const inviteCode = typeof invite === "string" ? invite : "";
   const user = await requireUser(
-    inviteCode ? `/login?${new URLSearchParams({ invite: inviteCode })}` : "/login",
+    inviteCode
+      ? `/login?${new URLSearchParams({ invite: inviteCode })}`
+      : "/login",
   );
-  const dashboard = await loadDashboard(user.id);
-  return <HomePage key={inviteCode} inviteCode={inviteCode} {...dashboard} />;
+  const [dashboard, preferences] = await Promise.all([
+    loadDashboard(user.id),
+    loadPersonalPreferences(user.id),
+  ]);
+  return (
+    <HomePage
+      key={JSON.stringify([inviteCode, preferences])}
+      inviteCode={inviteCode}
+      preferences={preferences}
+      {...dashboard}
+    />
+  );
 }

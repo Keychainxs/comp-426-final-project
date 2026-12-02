@@ -89,9 +89,9 @@ function SignUpPageContent() {
               </a>
               <h1 className="text-xl font-bold">Welcome to {APP_NAME}!</h1>
               <div className="text-center text-sm">
-                Already have an account?{" "}
+                Already Have an Account?{" "}
                 <Link href={`/login${inviteQuery}`} className="underline underline-offset-4">
-                  Log in here!
+                  Log In Here!
                 </Link>
               </div>
             </div>

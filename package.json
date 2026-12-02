@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node tests/household-member-removal.test.mjs"
+    "test": "node --test"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.3",

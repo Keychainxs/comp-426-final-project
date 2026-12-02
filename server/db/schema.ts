@@ -72,6 +72,7 @@ export const profilesTable = pgTable("profiles", {
  * - `id` (serial, primary key)
  * - `name` (text, required), e.g. "Apt 4B"
  * - `inviteCode` (text, required, unique), shared with others so they can join
+ * - `timeZone` (text, default="UTC"), IANA zone for household due dates
  * - `createdBy` (text, foreign key to the `profilesTable.id` column)
  * - `createdAt` (timestamp, default=now())
  */
@@ -79,6 +80,7 @@ export const householdsTable = pgTable("households", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   inviteCode: text("invite_code").notNull().unique(),
+  timeZone: text("time_zone").notNull().default("UTC"),
   createdBy: text("created_by")
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
