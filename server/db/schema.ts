@@ -61,11 +61,11 @@ export const swapStatusEnum = pgEnum("swap_status", [
  * - `name` (text, required)
  * - `handle` (text, required)
  */
-export const profilesTable = pgTable.withRLS("profiles", {
+export const profilesTable = pgTable("profiles", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   handle: text("handle").notNull(),
-});
+}).enableRLS();
 
 /**
  * Defines the `households` database table with the following fields:
@@ -75,7 +75,7 @@ export const profilesTable = pgTable.withRLS("profiles", {
  * - `createdBy` (text, foreign key to the `profilesTable.id` column)
  * - `createdAt` (timestamp, default=now())
  */
-export const householdsTable = pgTable.withRLS("households", {
+export const householdsTable = pgTable("households", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   inviteCode: text("invite_code").notNull().unique(),
@@ -83,7 +83,7 @@ export const householdsTable = pgTable.withRLS("households", {
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}).enableRLS();
 
 /**
  * Defines the `household_members` database table with the following fields:
@@ -97,7 +97,7 @@ export const householdsTable = pgTable.withRLS("households", {
  * users. The composite primary key (householdId, userId) means a user can
  * only be in the same household once.
  */
-export const householdMembersTable = pgTable.withRLS(
+export const householdMembersTable = pgTable(
   "household_members",
   {
     householdId: integer("household_id")
@@ -110,7 +110,7 @@ export const householdMembersTable = pgTable.withRLS(
     joinedAt: timestamp("joined_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.userId] })],
-);
+).enableRLS();
 
 /**
  * Defines the `chores` database table with the following fields:
@@ -128,7 +128,7 @@ export const householdMembersTable = pgTable.withRLS(
  * NOTE: Postgres cannot put a foreign key on an array, so the IDs inside
  * `rotationOrder` must be checked by the API procedures that write them.
  */
-export const choresTable = pgTable.withRLS("chores", {
+export const choresTable = pgTable("chores", {
   id: serial("id").primaryKey(),
   householdId: integer("household_id")
     .notNull()
@@ -146,7 +146,7 @@ export const choresTable = pgTable.withRLS("chores", {
   lastAssignedTo: text("last_assigned_to").references(() => profilesTable.id, {
     onDelete: "set null",
   }),
-});
+}).enableRLS();
 
 /**
  * Defines the `chore_assignments` database table with the following fields:
@@ -156,7 +156,7 @@ export const choresTable = pgTable.withRLS("chores", {
  * - `dueDate` (date, required)
  * - `completed` (boolean, default=false)
  */
-export const choreAssignmentsTable = pgTable.withRLS("chore_assignments", {
+export const choreAssignmentsTable = pgTable("chore_assignments", {
   id: serial("id").primaryKey(),
   choreId: integer("chore_id")
     .notNull()
@@ -166,7 +166,7 @@ export const choreAssignmentsTable = pgTable.withRLS("chore_assignments", {
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   dueDate: date("due_date").notNull(),
   completed: boolean("completed").notNull().default(false),
-});
+}).enableRLS();
 
 /**
  * Defines the `swap_requests` database table with the following fields:
@@ -177,7 +177,7 @@ export const choreAssignmentsTable = pgTable.withRLS("chore_assignments", {
  * - `recipientId` (text, foreign key to the `profilesTable.id` column)
  * - `status` (swap_status, default="pending")
  */
-export const swapRequestsTable = pgTable.withRLS("swap_requests", {
+export const swapRequestsTable = pgTable("swap_requests", {
   id: serial("id").primaryKey(),
   requesterAssignmentId: integer("requester_assignment_id")
     .notNull()
@@ -192,4 +192,4 @@ export const swapRequestsTable = pgTable.withRLS("swap_requests", {
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   status: swapStatusEnum("status").notNull().default("pending"),
-});
+}).enableRLS();
