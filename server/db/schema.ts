@@ -53,6 +53,9 @@ export const swapStatusEnum = pgEnum("swap_status", [
 ]);
 
 /**
+ * Access goes through the server connection. RLS blocks direct browser
+ * access, including profile writes that could cascade to household data.
+ *
  * Defines the `profiles` database table with the following fields:
  * - `id` (text, primary key)
  * - `name` (text, required)
@@ -62,7 +65,7 @@ export const profilesTable = pgTable("profiles", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   handle: text("handle").notNull(),
-});
+}).enableRLS();
 
 /**
  * Defines the `households` database table with the following fields:
@@ -80,7 +83,7 @@ export const householdsTable = pgTable("households", {
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}).enableRLS();
 
 /**
  * Defines the `household_members` database table with the following fields:
@@ -107,7 +110,7 @@ export const householdMembersTable = pgTable(
     joinedAt: timestamp("joined_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.userId] })],
-);
+).enableRLS();
 
 /**
  * Defines the `chores` database table with the following fields:
@@ -143,7 +146,7 @@ export const choresTable = pgTable("chores", {
   lastAssignedTo: text("last_assigned_to").references(() => profilesTable.id, {
     onDelete: "set null",
   }),
-});
+}).enableRLS();
 
 /**
  * Defines the `chore_assignments` database table with the following fields:
@@ -163,7 +166,7 @@ export const choreAssignmentsTable = pgTable("chore_assignments", {
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   dueDate: date("due_date").notNull(),
   completed: boolean("completed").notNull().default(false),
-});
+}).enableRLS();
 
 /**
  * Defines the `swap_requests` database table with the following fields:
@@ -189,4 +192,4 @@ export const swapRequestsTable = pgTable("swap_requests", {
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
   status: swapStatusEnum("status").notNull().default("pending"),
-});
+}).enableRLS();

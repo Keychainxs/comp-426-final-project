@@ -14,11 +14,22 @@ import { createSupabaseComponentClient } from "@/utils/supabase/clients/componen
 import { api } from "@/utils/trpc/api";
 import { Box } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { householdInvitePath } from "@/utils/household-invites";
 import { APP_NAME } from "@/utils/config";
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginPageContent />
+    </Suspense>
+  );
+}
+
+function LoginPageContent() {
+  const invite = useSearchParams().get("invite");
+  const inviteQuery = invite ? `?${new URLSearchParams({ invite })}` : "";
   // Create necessary hooks for clients and providers.
   const router = useRouter();
   const supabase = createSupabaseComponentClient();
@@ -42,13 +53,13 @@ export default function LoginPage() {
     }
 
     await apiUtils.invalidate();
-    router.push("/");
+    router.push(invite ? householdInvitePath(invite) : "/");
   };
 
   const signInWithGoogle = async () => {
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${window.location.origin}/auth/callback${inviteQuery}` },
   });
   if (error) window.alert(error.message);
 };
@@ -70,7 +81,7 @@ export default function LoginPage() {
               <h1 className="text-xl font-bold">Log in to {APP_NAME}</h1>
               <div className="text-center text-sm">
                 Don&apos;t have an account?{" "}
-                <Link href="/signup" className="underline underline-offset-4">
+                <Link href={`/signup${inviteQuery}`} className="underline underline-offset-4">
                   Sign up here!
                 </Link>
               </div>
