@@ -181,6 +181,59 @@ export function leaveHousehold(userId: string, householdId: number) {
   return removeMembership(householdId, userId, userId, false);
 }
 
+type HouseholdTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function lockHouseholdAdminRoster(
+  tx: HouseholdTransaction,
+  householdId: number,
+) {
+  // Role changes and departures must read the roster under the same lock.
+  const [household] = await tx
+    .select({ id: householdsTable.id })
+    .from(householdsTable)
+    .where(eq(householdsTable.id, householdId))
+    .for("no key update");
+
+  if (!household) return null;
+
+  const membershipScope = eq(householdMembersTable.householdId, householdId);
+  const admins = await tx
+    .select({ userId: householdMembersTable.userId })
+    .from(householdMembersTable)
+    .where(and(membershipScope, eq(householdMembersTable.role, "admin")));
+
+  return { membershipScope, admins };
+}
+
+export function changeHouseholdMemberRole(
+  callerId: string,
+  householdId: number,
+  memberId: string,
+  role: "admin" | "member",
+) {
+  return db.transaction(
+    async (tx) => {
+      const roster = await lockHouseholdAdminRoster(tx, householdId);
+      if (!roster?.admins.some(({ userId }) => userId === callerId))
+        return "forbidden";
+
+      const { membershipScope, admins } = roster;
+      if (role === "member" && admins.length === 1 && callerId === memberId) {
+        return "last-admin";
+      }
+
+      const [membership] = await tx
+        .update(householdMembersTable)
+        .set({ role })
+        .where(and(membershipScope, eq(householdMembersTable.userId, memberId)))
+        .returning({ userId: householdMembersTable.userId });
+
+      return membership ? "updated" : "not-member";
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+
 function removeMembership(
   householdId: number,
   callerId: string,
@@ -189,24 +242,10 @@ function removeMembership(
 ) {
   return db.transaction(
     async (tx) => {
-      // Serialize removals so concurrent requests check the latest admin roster.
-      const [household] = await tx
-        .select({ id: householdsTable.id })
-        .from(householdsTable)
-        .where(eq(householdsTable.id, householdId))
-        .for("no key update");
+      const roster = await lockHouseholdAdminRoster(tx, householdId);
+      if (!roster) return "forbidden";
 
-      if (!household) return "forbidden";
-
-      const membershipScope = eq(
-        householdMembersTable.householdId,
-        householdId,
-      );
-      const admins = await tx
-        .select({ userId: householdMembersTable.userId })
-        .from(householdMembersTable)
-        .where(and(membershipScope, eq(householdMembersTable.role, "admin")));
-
+      const { membershipScope, admins } = roster;
       const callerIsAdmin = admins.some(({ userId }) => userId === callerId);
       if (requiresAdmin && !callerIsAdmin) return "forbidden";
       if (callerIsAdmin && callerId === memberId && admins.length === 1) {
@@ -234,7 +273,7 @@ function removeMembership(
 }
 
 async function lockHouseholdForAdmin(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: HouseholdTransaction,
   userId: string,
   householdId: number,
 ) {

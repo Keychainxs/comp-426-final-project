@@ -79,6 +79,7 @@ export default async function HouseholdPage({
                 inviteCode={household.inviteCode}
                 timeZone={household.timeZone}
                 canLeave={household.role !== "admin" || adminCount > 1}
+                members={household.members}
               />
             </div>
             <h1

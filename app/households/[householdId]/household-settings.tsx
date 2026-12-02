@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { ChevronDown, Settings } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,8 +15,16 @@ import {
   confirmLeaveHousehold,
   resetInviteLink,
   saveHouseholdName,
+  saveHouseholdMemberRole,
   saveHouseholdTimeZone,
 } from "./settings-actions";
+
+type HouseholdMember = { id: string; name: string; role: "admin" | "member" };
+type RoleChange = { member: HouseholdMember; role: HouseholdMember["role"] };
+
+function roleLabel(role: HouseholdMember["role"]) {
+  return role === "admin" ? "Admin" : "Member";
+}
 
 export function HouseholdSettings({
   householdId,
@@ -25,6 +33,7 @@ export function HouseholdSettings({
   inviteCode,
   timeZone,
   canLeave,
+  members,
 }: {
   householdId: number;
   name: string;
@@ -32,18 +41,34 @@ export function HouseholdSettings({
   inviteCode: string | null;
   timeZone: string;
   canLeave: boolean;
+  members: HouseholdMember[];
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [membersOpen, setMembersOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<
-    "delete" | "leave" | "reset" | null
+    "delete" | "leave" | "reset" | RoleChange | null
   >(null);
+
+  const roleChange =
+    confirmation && typeof confirmation === "object" ? confirmation : null;
+  const adminCount = members.filter(({ role }) => role === "admin").length;
+
+  function openSettings() {
+    const box = dialog.current;
+    if (!box || box.open) return;
+
+    box.style.height = "";
+    box.showModal();
+    // Keep the dialog at its opening height when the member list expands.
+    box.style.height = `${box.getBoundingClientRect().height}px`;
+  }
 
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={openSettings}
         className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-[color:var(--dashboard-secondary)] hover:bg-[var(--dashboard-surface)] hover:text-[color:var(--dashboard-foreground)] focus-visible:outline-2"
       >
         <Settings size={19} aria-hidden="true" /> Household Settings
@@ -54,7 +79,10 @@ export function HouseholdSettings({
         aria-describedby={
           confirmation === "delete" ? "delete-household-description" : undefined
         }
-        onClose={() => setConfirmation(null)}
+        onClose={() => {
+          setConfirmation(null);
+          setMembersOpen(false);
+        }}
         className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg space-y-5 overflow-auto rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-6 [overflow-wrap:anywhere] text-[color:var(--dashboard-foreground)] shadow-lg backdrop:bg-black/50"
       >
         <h2 id="household-settings-title" className="text-xl font-semibold">
@@ -64,13 +92,30 @@ export function HouseholdSettings({
               ? `Leave ${name}?`
               : confirmation === "reset"
                 ? "Reset Invite Link?"
-                : "Household Settings"}
+                : roleChange
+                  ? `Change ${roleChange.member.name}’s Role?`
+                  : "Household Settings"}
         </h2>
         {isAdmin && confirmation === "delete" ? (
           <DeleteConfirmation
             householdId={householdId}
             name={name}
             onCancel={() => setConfirmation(null)}
+          />
+        ) : roleChange ? (
+          <SettingsConfirmation
+            key={roleChange.member.id}
+            action={() =>
+              saveHouseholdMemberRole(
+                householdId,
+                roleChange.member.id,
+                roleChange.role,
+              )
+            }
+            description={`${roleChange.member.name} Will Become a Household ${roleLabel(roleChange.role)}.`}
+            label={`Confirm ${roleLabel(roleChange.role)} Role`}
+            destructive={false}
+            onComplete={() => setConfirmation(null)}
           />
         ) : confirmation === "leave" || confirmation === "reset" ? (
           <SettingsConfirmation
@@ -126,16 +171,56 @@ export function HouseholdSettings({
                 </dl>
               )}
             </section>
-            <section className="space-y-1">
-              <h3 className="font-semibold">Members</h3>
-              <a
-                href="#members-title"
-                className="text-sm text-[color:var(--dashboard-accent)] underline"
-                onClick={() => dialog.current?.close()}
-              >
-                View Members
-              </a>
-            </section>
+            <details
+              className="group space-y-1"
+              open={membersOpen}
+              onToggle={(event) => setMembersOpen(event.currentTarget.open)}
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg font-semibold text-[color:var(--dashboard-accent)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+                Members
+                <ChevronDown
+                  size={16}
+                  className="group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <ul className="divide-y divide-[var(--dashboard-divider)]">
+                {members.map((member) => {
+                  const role = member.role === "admin" ? "member" : "admin";
+                  const isLastAdmin =
+                    member.role === "admin" && adminCount === 1;
+                  return (
+                    <li
+                      key={member.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium">{member.name}</p>
+                        <p className="text-sm text-[color:var(--dashboard-muted)]">
+                          {roleLabel(member.role)}
+                        </p>
+                      </div>
+                      {isAdmin && !isLastAdmin && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setConfirmation({ member, role })}
+                          aria-label={`Make ${member.name} ${roleLabel(role)}`}
+                        >
+                          {role === "admin" ? "Make Admin" : "Make Member"}
+                        </Button>
+                      )}
+                      {isAdmin && isLastAdmin && (
+                        <span className="text-sm text-[color:var(--dashboard-muted)]">
+                          Only Admin
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
             {isAdmin && inviteCode !== null && (
               <section>
                 <h3 className="font-semibold">Invites</h3>
