@@ -34,6 +34,7 @@ export default async function Page({
   return (
     <HomePage
       key={JSON.stringify([inviteCode, preferences])}
+      userId={user.id}
       inviteCode={inviteCode}
       preferences={preferences}
       {...dashboard}

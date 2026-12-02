@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   choreAssignmentsTable,
@@ -80,6 +80,7 @@ export function loadHousehold(userId: string, householdId: number) {
           assignee: profilesTable.name,
           dueDate,
           completed: choreAssignmentsTable.completed,
+          completedAt: choreAssignmentsTable.completedAt,
         })
         .from(choresTable)
         .leftJoin(
@@ -90,7 +91,15 @@ export function loadHousehold(userId: string, householdId: number) {
           profilesTable,
           eq(profilesTable.id, choreAssignmentsTable.assignedTo),
         )
-        .where(eq(choresTable.householdId, householdId))
+        .where(
+          and(
+            eq(choresTable.householdId, householdId),
+            or(
+              ne(choresTable.status, "archived"),
+              eq(choreAssignmentsTable.completed, true),
+            ),
+          ),
+        )
         .orderBy(
           asc(dueDate),
           asc(choresTable.id),

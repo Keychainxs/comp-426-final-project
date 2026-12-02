@@ -99,19 +99,20 @@ export const ChoreAssignment = z.object({
   assignedTo: z.string(),
   dueDate: DateString,
   completed: z.boolean(),
+  completedAt: z.date().nullable(),
 });
 
 /** Defines the schema for an assignment together with the chore it is for. */
 export const AssignmentWithChore = ChoreAssignment.extend({ chore: Chore });
 
 /**
- * Defines the schema for the personal dashboard: the current user's
- * unfinished assignments across all of their households, grouped by urgency.
+ * Defines the schema for the Chores dashboard: assignments in households the
+ * current user belongs to, grouped into overdue, upcoming, and completed views.
  */
 export const Dashboard = z.object({
   overdue: AssignmentWithChore.array(),
-  dueToday: AssignmentWithChore.array(),
   upcoming: AssignmentWithChore.array(),
+  completed: AssignmentWithChore.array(),
 });
 
 // ---------------------------------------------------------------------------
