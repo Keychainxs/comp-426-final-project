@@ -19,11 +19,13 @@ import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
 import { PersonalSettingsLink } from "@/components/personal-settings-link";
 import { dateInTimeZone } from "@/utils/household-dates";
 import {
-  choreFilters,
   formatDueDate,
-  type ChoreFilter,
   parsePersonalPreferences,
 } from "@/utils/personal-preferences";
+import {
+  getAssignmentView,
+  type AssignmentView,
+} from "@/utils/assignment-views";
 import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
@@ -31,6 +33,7 @@ import { markChoreComplete } from "./dashboard-actions";
 import { HouseholdForm } from "./household-form";
 
 type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
+  userId: string;
   inviteCode: string;
   preferences: ReturnType<typeof parsePersonalPreferences>;
 };
@@ -39,6 +42,7 @@ export default function HomePage({
   chores,
   households,
   pendingSwaps,
+  userId,
   inviteCode,
   preferences,
 }: HomePageProps) {
@@ -47,7 +51,7 @@ export default function HomePage({
     { retry: false },
   );
   const [selectedHousehold, setHousehold] = useState(preferences.householdId);
-  const [choreFilter, setChoreFilter] = useState<ChoreFilter>(
+  const [assignmentView, setAssignmentView] = useState<AssignmentView>(
     preferences.choreFilter,
   );
   const household = households.some(
@@ -86,23 +90,45 @@ export default function HomePage({
       }
     }
   }
-  const datedChores = chores.map((chore) => ({
-    ...chore,
-    today: todayByZone.get(chore.timeZone) ?? null,
-  }));
-  const visibleChores = datedChores.filter(
-    (chore) =>
-      (!household || String(chore.householdId) === household) &&
-      (choreFilter === "all" ||
-        chore.completed === (choreFilter === "completed")),
+  const datedChores = chores.map((chore) => {
+    const today = todayByZone.get(chore.timeZone) ?? null;
+    return {
+      ...chore,
+      today,
+      view: getAssignmentView(chore, today),
+    };
+  });
+  const householdChores = datedChores.filter(
+    (chore) => !household || String(chore.householdId) === household,
   );
-  const unfinished = datedChores.filter((chore) => !chore.completed);
-  const dueToday = unfinished.filter(
-    ({ dueDate, today }) => dueDate === today,
+  const overdueChores = householdChores.filter(
+    ({ view }) => view === "overdue",
+  );
+  const upcomingChores = householdChores.filter(
+    ({ view }) => view === "upcoming",
+  );
+  const completedChores = householdChores.filter(
+    ({ view }) => view === "completed",
+  );
+  const unfinished = [...overdueChores, ...upcomingChores];
+  const dueToday = upcomingChores.filter(
+    ({ dueDate, today }) => dueDate !== null && dueDate === today,
   ).length;
-  const overdue = unfinished.filter(
-    ({ dueDate, today }) => today !== null && dueDate < today,
-  ).length;
+  const overdue = overdueChores.length;
+  const viewChores = (
+    assignmentView === "overdue"
+      ? overdueChores
+      : assignmentView === "completed"
+        ? completedChores
+        : upcomingChores
+  ).sort((a, b) => {
+    if (assignmentView === "completed") {
+      return (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0);
+    }
+    if (a.dueDate === null) return b.dueDate === null ? 0 : 1;
+    if (b.dueDate === null) return -1;
+    return a.dueDate.localeCompare(b.dueDate);
+  });
 
   function finishChore(id: number) {
     setError("");
@@ -179,7 +205,7 @@ export default function HomePage({
                   "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]",
               },
               {
-                label: "Chores Remaining",
+                label: "Open Assignments",
                 value: unfinished.length,
                 icon: ClipboardList,
                 color:
@@ -227,44 +253,58 @@ export default function HomePage({
                   tabIndex={-1}
                   className="scroll-mt-4 text-2xl font-semibold tracking-tight"
                 >
-                  My Chores
+                  Chores
                 </h2>
-                <div className="flex min-w-0 flex-wrap gap-2">
+                <div className="relative min-w-0">
                   <select
-                    aria-label="Filter Chores by Completion Status"
-                    value={choreFilter}
-                    onChange={(event) =>
-                      setChoreFilter(event.target.value as ChoreFilter)
-                    }
-                    className="max-w-full rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] px-3 py-2 text-sm font-medium text-[color:var(--dashboard-control-text)]"
+                    aria-label="Filter Chores by Household"
+                    value={household}
+                    onChange={(event) => setHousehold(event.target.value)}
+                    className="max-w-full appearance-none rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] py-2 pr-9 pl-3 text-sm font-medium text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
                   >
-                    {Object.entries(choreFilters).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
+                    <option value="">All Households</option>
+                    {households.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
                       </option>
                     ))}
                   </select>
-                  <div className="relative min-w-0">
-                    <select
-                      aria-label="Filter Chores by Household"
-                      value={household}
-                      onChange={(event) => setHousehold(event.target.value)}
-                      className="max-w-full appearance-none rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] py-2 pr-9 pl-3 text-sm font-medium text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
-                    >
-                      <option value="">All Households</option>
-                      {households.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      aria-hidden="true"
-                      size={16}
-                      className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--dashboard-muted)]"
-                    />
-                  </div>
+                  <ChevronDown
+                    aria-hidden="true"
+                    size={16}
+                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[color:var(--dashboard-muted)]"
+                  />
                 </div>
+              </div>
+              <div
+                className="mt-4 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Assignment views"
+              >
+                {(
+                  [
+                    ["overdue", "Overdue", overdueChores.length],
+                    ["upcoming", "Upcoming", upcomingChores.length],
+                    ["completed", "Completed", completedChores.length],
+                  ] as const
+                ).map(([value, label, count]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={assignmentView === value}
+                    onClick={() => setAssignmentView(value)}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] ${
+                      assignmentView === value
+                        ? "border-[var(--dashboard-accent)] bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]"
+                        : "border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] text-[color:var(--dashboard-muted)] hover:bg-[var(--dashboard-inset)]"
+                    }`}
+                  >
+                    {label}
+                    <span className="rounded-full bg-black/5 px-2 py-0.5 text-xs tabular-nums dark:bg-white/10">
+                      {count}
+                    </span>
+                  </button>
+                ))}
               </div>
               {error && (
                 <p
@@ -274,7 +314,7 @@ export default function HomePage({
                   {error}
                 </p>
               )}
-              {visibleChores.length === 0 && (
+              {viewChores.length === 0 && (
                 <div className="mt-5 flex min-h-32 items-center gap-4 rounded-xl border border-dashed border-[var(--dashboard-control-border)] bg-[var(--dashboard-inset)] px-5 py-6">
                   <ClipboardList
                     aria-hidden="true"
@@ -282,61 +322,139 @@ export default function HomePage({
                     className="shrink-0 text-[color:var(--dashboard-accent)]"
                   />
                   <p className="text-[color:var(--dashboard-muted)]">
-                    {chores.length
-                      ? "No Chores Match These Filters."
-                      : "No Chores Assigned Yet."}
+                    {householdChores.length === 0
+                      ? "No Chores in Your Households Yet."
+                      : `No ${assignmentView} assignments.`}
                   </p>
                 </div>
               )}
-              <ul className="mt-3 divide-y divide-[var(--dashboard-divider)]">
-                {visibleChores.map(
-                  ({ id, name, household, dueDate, completed, today }) => (
-                    <li key={id} className="flex items-center gap-3 py-3.5">
-                      <button
-                        type="button"
-                        aria-label={
-                          completed ? `${name} Completed` : `Complete ${name}`
+              <ul
+                id="chore-assignment-list"
+                className="mt-3 divide-y divide-[var(--dashboard-divider)]"
+              >
+                {viewChores.map(
+                  ({
+                    choreId,
+                    assignmentId,
+                    name,
+                    household: householdName,
+                    assignedTo,
+                    assignee,
+                    dueDate,
+                    completed,
+                    completedAt,
+                    timeZone,
+                    today,
+                    view,
+                  }) => {
+                    const canComplete =
+                      !completed &&
+                      assignmentId !== null &&
+                      assignedTo === userId;
+                    return (
+                      <li
+                        key={
+                          assignmentId === null
+                            ? `chore-${choreId}`
+                            : `assignment-${assignmentId}`
                         }
-                        disabled={completed || saving}
-                        onClick={() => finishChore(id)}
-                        className="grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--dashboard-accent)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] enabled:cursor-pointer enabled:hover:bg-[var(--dashboard-accent-surface)]"
+                        className="flex items-center gap-3 py-3.5"
                       >
                         {completed ? (
-                          <Check size={21} aria-hidden="true" />
-                        ) : (
-                          <Circle size={20} aria-hidden="true" />
-                        )}
-                      </button>
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <div>
-                          <p
-                            className={`font-semibold ${completed ? "text-[color:var(--dashboard-muted)] line-through" : ""}`}
+                          <span
+                            aria-label="Completed"
+                            className="grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--dashboard-accent)]"
                           >
-                            {name}
-                          </p>
-                          <p className="text-sm text-[color:var(--dashboard-muted)]">
-                            {household}
-                          </p>
+                            <Check size={21} aria-hidden="true" />
+                          </span>
+                        ) : canComplete ? (
+                          <button
+                            type="button"
+                            aria-label={`Complete ${name}`}
+                            disabled={saving}
+                            onClick={() => finishChore(assignmentId)}
+                            className="grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--dashboard-accent)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] enabled:cursor-pointer enabled:hover:bg-[var(--dashboard-accent-surface)]"
+                          >
+                            <Circle size={20} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="grid size-10 shrink-0 place-items-center rounded-full text-[color:var(--dashboard-muted)]"
+                          >
+                            <Circle size={20} />
+                          </span>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <div className="min-w-0">
+                            <p
+                              className={`font-semibold ${completed ? "text-[color:var(--dashboard-muted)]" : ""}`}
+                            >
+                              {name}
+                            </p>
+                            <p className="text-sm text-[color:var(--dashboard-muted)]">
+                              {householdName}
+                            </p>
+                            <p className="text-sm text-[color:var(--dashboard-muted)]">
+                              {completed
+                                ? `Completed by ${assignee ?? "Unassigned"}`
+                                : assignee
+                                  ? `Assigned to ${assignee}`
+                                  : "Unassigned"}
+                            </p>
+                            {completed ? (
+                              completedAt && (
+                                <p className="text-sm text-[color:var(--dashboard-muted)]">
+                                  Completed{" "}
+                                  <time dateTime={completedAt.toISOString()}>
+                                    {formatDueDate(
+                                      dateInTimeZone(completedAt, timeZone),
+                                      preferences.dateFormat,
+                                    )}
+                                  </time>
+                                </p>
+                              )
+                            ) : (
+                              <p className="text-sm text-[color:var(--dashboard-muted)]">
+                                {dueDate ? (
+                                  <>
+                                    Due{" "}
+                                    <time dateTime={dueDate}>
+                                      {formatDueDate(
+                                        dueDate,
+                                        preferences.dateFormat,
+                                      )}
+                                    </time>
+                                  </>
+                                ) : (
+                                  "No Due Date"
+                                )}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-sm font-medium ${
+                              completed
+                                ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]"
+                                : view === "overdue"
+                                  ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]"
+                                  : dueDate === today
+                                    ? "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]"
+                                    : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"
+                            }`}
+                          >
+                            {completed
+                              ? "Completed"
+                              : view === "overdue"
+                                ? "Overdue"
+                                : dueDate === today
+                                  ? "Due Today"
+                                  : "Upcoming"}
+                          </span>
                         </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : today !== null && dueDate < today ? "bg-[var(--dashboard-danger-surface)] text-[color:var(--dashboard-danger)]" : dueDate === today ? "bg-[var(--dashboard-highlight)] text-[color:var(--dashboard-highlight-text)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}
-                        >
-                          {completed ? (
-                            "Done"
-                          ) : today !== null && dueDate === today ? (
-                            "Due Today"
-                          ) : (
-                            <time dateTime={dueDate}>
-                              {today !== null && dueDate < today
-                                ? "Overdue · "
-                                : ""}
-                              {formatDueDate(dueDate, preferences.dateFormat)}
-                            </time>
-                          )}
-                        </span>
-                      </div>
-                    </li>
-                  ),
+                      </li>
+                    );
+                  },
                 )}
               </ul>
             </section>

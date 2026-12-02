@@ -5,6 +5,7 @@ import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
 import { PersonalSettingsLink } from "@/components/personal-settings-link";
 import { listHouseholds, loadHousehold } from "@/server/db/households";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
+import { dateInTimeZone } from "@/utils/household-dates";
 import { formatDueDate } from "@/utils/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
 import { HouseholdSettings } from "./household-settings";
@@ -114,6 +115,7 @@ export default async function HouseholdPage({
                       assignee,
                       dueDate,
                       completed,
+                      completedAt,
                     }) => (
                       <li
                         key={
@@ -126,22 +128,41 @@ export default async function HouseholdPage({
                         <div>
                           <p className="font-semibold">{name}</p>
                           <p className={mutedClass}>
-                            {assignee === null
-                              ? "Unassigned"
-                              : `Assigned to ${assignee}`}
+                            {completed
+                              ? `Completed by ${assignee ?? "Unassigned"}`
+                              : assignee === null
+                                ? "Unassigned"
+                                : `Assigned to ${assignee}`}
                           </p>
-                          <p className={mutedClass}>
-                            {dueDate ? (
-                              <>
-                                Due{" "}
-                                <time dateTime={dueDate}>
-                                  {formatDueDate(dueDate, dateFormat)}
+                          {completed ? (
+                            completedAt && (
+                              <p className={mutedClass}>
+                                Completed{" "}
+                                <time dateTime={completedAt.toISOString()}>
+                                  {formatDueDate(
+                                    dateInTimeZone(
+                                      completedAt,
+                                      household.timeZone,
+                                    ),
+                                    dateFormat,
+                                  )}
                                 </time>
-                              </>
-                            ) : (
-                              "No Due Date"
-                            )}
-                          </p>
+                              </p>
+                            )
+                          ) : (
+                            <p className={mutedClass}>
+                              {dueDate ? (
+                                <>
+                                  Due{" "}
+                                  <time dateTime={dueDate}>
+                                    {formatDueDate(dueDate, dateFormat)}
+                                  </time>
+                                </>
+                              ) : (
+                                "No Due Date"
+                              )}
+                            </p>
+                          )}
                         </div>
                         <span
                           className={`rounded-full px-3 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}

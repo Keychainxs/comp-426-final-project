@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "./index";
 import { listHouseholds } from "./households";
 import {
@@ -6,17 +6,19 @@ import {
   choresTable as chores,
   householdMembersTable as members,
   householdsTable as households,
+  profilesTable as profiles,
   swapRequestsTable as swaps,
 } from "./schema";
 
-function assignmentScope(userId: string) {
-  return and(
-    eq(assignments.assignedTo, userId),
-    eq(chores.status, "active"),
-    eq(members.userId, userId),
-  );
-}
-
+/**
+ * Load chores visible to this user across all households they currently
+ * belong to. The left join keeps chores with no assignment visible as
+ * "Unassigned". Each assignment remains a separate row, so recurring chores
+ * can have overdue, upcoming, and completed occurrences at the same time.
+ *
+ * Only active chores contribute open work. Completed assignments remain
+ * available as history even after a chore is paused or archived.
+ */
 export async function loadDashboard(userId: string) {
   const memberAssignmentIds = db
     .select({ id: assignments.id })
@@ -25,24 +27,42 @@ export async function loadDashboard(userId: string) {
     .innerJoin(members, eq(members.householdId, chores.householdId))
     .where(eq(members.userId, userId));
 
+  const dueDate = sql<string | null>`
+    coalesce(${assignments.dueDate}, ${chores.nextDueDate})
+  `;
+
   const [householdRows, choreRows, swapRows] = await Promise.all([
     listHouseholds(userId),
     db
       .select({
-        id: assignments.id,
+        choreId: chores.id,
+        assignmentId: assignments.id,
         name: chores.name,
         householdId: households.id,
         household: households.name,
         timeZone: households.timeZone,
-        dueDate: assignments.dueDate,
-        completed: assignments.completed,
+        assignedTo: assignments.assignedTo,
+        assignee: profiles.name,
+        dueDate,
+        completed: sql<boolean>`coalesce(${assignments.completed}, false)`,
+        completedAt: assignments.completedAt,
       })
-      .from(assignments)
-      .innerJoin(chores, eq(chores.id, assignments.choreId))
+      .from(chores)
       .innerJoin(households, eq(households.id, chores.householdId))
       .innerJoin(members, eq(members.householdId, households.id))
-      .where(assignmentScope(userId))
-      .orderBy(asc(assignments.dueDate), asc(assignments.id)),
+      .leftJoin(assignments, eq(assignments.choreId, chores.id))
+      .leftJoin(profiles, eq(profiles.id, assignments.assignedTo))
+      .where(
+        and(
+          eq(members.userId, userId),
+          or(eq(chores.status, "active"), eq(assignments.completed, true)),
+        ),
+      )
+      .orderBy(
+        sql`${dueDate} asc nulls last`,
+        asc(chores.id),
+        asc(assignments.id),
+      ),
     db
       .select({ id: swaps.id })
       .from(swaps)
@@ -63,17 +83,24 @@ export async function loadDashboard(userId: string) {
   };
 }
 
+/**
+ * A member can complete only their own open assignment while its chore is
+ * active and the member still belongs to the household.
+ */
 export async function completeAssignment(userId: string, assignmentId: number) {
   const updated = await db
     .update(assignments)
-    .set({ completed: true })
+    .set({ completed: true, completedAt: new Date() })
     .from(chores)
     .innerJoin(members, eq(members.householdId, chores.householdId))
     .where(
       and(
         eq(assignments.id, assignmentId),
         eq(assignments.choreId, chores.id),
-        assignmentScope(userId),
+        eq(assignments.assignedTo, userId),
+        eq(assignments.completed, false),
+        eq(chores.status, "active"),
+        eq(members.userId, userId),
       ),
     )
     .returning({ id: assignments.id });
