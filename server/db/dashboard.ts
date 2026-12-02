@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "./index";
 import { listHouseholds } from "./households";
 import {
@@ -16,8 +16,8 @@ import {
  * "Unassigned". Each assignment remains a separate row, so recurring chores
  * can have overdue, upcoming, and completed occurrences at the same time.
  *
- * Archived chores are hidden from open work, but their completed assignments
- * remain available as history.
+ * Only active chores contribute open work. Completed assignments remain
+ * available as history even after a chore is paused or archived.
  */
 export async function loadDashboard(userId: string) {
   const memberAssignmentIds = db
@@ -55,7 +55,7 @@ export async function loadDashboard(userId: string) {
       .where(
         and(
           eq(members.userId, userId),
-          or(ne(chores.status, "archived"), eq(assignments.completed, true)),
+          or(eq(chores.status, "active"), eq(assignments.completed, true)),
         ),
       )
       .orderBy(
@@ -84,8 +84,8 @@ export async function loadDashboard(userId: string) {
 }
 
 /**
- * A member can complete only their own open assignment, and only while the
- * chore is not archived and the member still belongs to its household.
+ * A member can complete only their own open assignment while its chore is
+ * active and the member still belongs to the household.
  */
 export async function completeAssignment(userId: string, assignmentId: number) {
   const updated = await db
@@ -99,7 +99,7 @@ export async function completeAssignment(userId: string, assignmentId: number) {
         eq(assignments.choreId, chores.id),
         eq(assignments.assignedTo, userId),
         eq(assignments.completed, false),
-        ne(chores.status, "archived"),
+        eq(chores.status, "active"),
         eq(members.userId, userId),
       ),
     )
