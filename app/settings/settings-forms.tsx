@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   choreFilters,
   dateFormats,
-  type parsePersonalPreferences,
+  parsePersonalPreferences,
 } from "@/utils/personal-preferences";
 import {
   changePassword,

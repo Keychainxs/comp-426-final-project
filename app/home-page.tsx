@@ -22,7 +22,7 @@ import {
   choreFilters,
   formatDueDate,
   type ChoreFilter,
-  type parsePersonalPreferences,
+  parsePersonalPreferences,
 } from "@/utils/personal-preferences";
 import { api } from "@/utils/trpc/api";
 

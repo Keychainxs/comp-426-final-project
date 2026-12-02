@@ -127,10 +127,21 @@ export async function changePassword(
     return { message: "The New Passwords Do Not Match.", ok: false };
   }
 
-  const { error } = await supabase.auth.updateUser({
-    password,
-    current_password: current,
+  if (!user.email) {
+    return {
+      message: "Could Not Verify Your Current Password.",
+      ok: false,
+    };
+  }
+  const { error: verificationError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: current,
   });
+  if (verificationError) {
+    return { message: "Your Current Password Is Incorrect.", ok: false };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
   if (error?.code === "reauthentication_needed") {
     return {
       message: "Sign Out and Sign In Again Before Changing Your Password.",

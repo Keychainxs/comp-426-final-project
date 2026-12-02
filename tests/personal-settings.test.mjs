@@ -19,8 +19,14 @@ const initializeActions = compileFunction(outputText, ["require", "exports"]);
 function settingsFixture({
   provider = "email",
   userId = "signed-in-user",
+  passwordVerificationError = null,
 } = {}) {
-  const calls = { cookies: [], profiles: [], passwords: [] };
+  const calls = {
+    cookies: [],
+    profiles: [],
+    passwordVerifications: [],
+    passwords: [],
+  };
   const profileId = Symbol("profile id");
   const imports = {
     "next/cache": { revalidatePath: () => {} },
@@ -53,8 +59,16 @@ function settingsFixture({
       createSupabaseServerClient: async () => ({
         auth: {
           getUser: async () => ({
-            data: { user: userId ? { identities: [{ provider }] } : null },
+            data: {
+              user: userId
+                ? { email: "user@example.com", identities: [{ provider }] }
+                : null,
+            },
           }),
+          signInWithPassword: async (values) => {
+            calls.passwordVerifications.push(values);
+            return { error: passwordVerificationError };
+          },
           updateUser: async (values) => {
             calls.passwords.push(values);
             return { error: null };
@@ -152,7 +166,7 @@ test("invalid preferences fall back and date formats leave the calendar day unch
   assert.equal(preferences.formatDueDate("2026-01-05", "iso"), "2026-01-05");
 });
 
-test("email password changes verify confirmation and forward the current password to Supabase", async () => {
+test("email password changes verify the current password before updating", async () => {
   const { actions, calls } = settingsFixture();
   const form = formData({
     currentPassword: "old-password",
@@ -160,13 +174,34 @@ test("email password changes verify confirmation and forward the current passwor
     confirmPassword: "mismatch",
   });
   assert.equal((await actions.changePassword(initialState, form)).ok, false);
+  assert.equal(calls.passwordVerifications.length, 0);
   assert.equal(calls.passwords.length, 0);
 
   form.set("confirmPassword", "new-password");
   assert.equal((await actions.changePassword(initialState, form)).ok, true);
-  assert.deepEqual(calls.passwords, [
-    { password: "new-password", current_password: "old-password" },
+  assert.deepEqual(calls.passwordVerifications, [
+    { email: "user@example.com", password: "old-password" },
   ]);
+  assert.deepEqual(calls.passwords, [{ password: "new-password" }]);
+});
+
+test("a failed current-password check prevents a password update", async () => {
+  const { actions, calls } = settingsFixture({
+    passwordVerificationError: { message: "Invalid login credentials" },
+  });
+  const result = await actions.changePassword(
+    initialState,
+    formData({
+      currentPassword: "wrong-password",
+      newPassword: "new-password",
+      confirmPassword: "new-password",
+    }),
+  );
+  assert.deepEqual(result, {
+    message: "Your Current Password Is Incorrect.",
+    ok: false,
+  });
+  assert.equal(calls.passwords.length, 0);
 });
 
 test("signed-out and Google-only users cannot change passwords through the app", async () => {
