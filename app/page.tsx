@@ -10,6 +10,7 @@
  * @license MIT
  */
 
+import { loadProfileName } from "@/server/db/profiles";
 import { loadDashboard } from "@/server/db/dashboard";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
 import HomePage from "./home-page";
@@ -27,14 +28,16 @@ export default async function Page({
       ? `/login?${new URLSearchParams({ invite: inviteCode })}`
       : "/login",
   );
-  const [dashboard, preferences] = await Promise.all([
+  const [dashboard, preferences, profileName] = await Promise.all([
     loadDashboard(user.id),
     loadPersonalPreferences(user.id),
+    loadProfileName(user.id),
   ]);
   return (
     <HomePage
       key={JSON.stringify([inviteCode, preferences])}
       userId={user.id}
+      profileName={profileName}
       inviteCode={inviteCode}
       preferences={preferences}
       {...dashboard}

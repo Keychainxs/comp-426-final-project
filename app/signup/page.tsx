@@ -64,6 +64,7 @@ function SignUpPageContent() {
         onSuccess: () => {
           apiUtils.invalidate();
           router.push(invite ? householdInvitePath(invite) : "/");
+          router.refresh();
         },
 
         onError: (err) => {
