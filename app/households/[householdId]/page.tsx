@@ -31,17 +31,18 @@ export default async function HouseholdPage({
 }: {
   params: Promise<{ householdId: string }>;
 }) {
+  const user = await requireUser();
   const { householdId } = await params;
   const id = Number(householdId);
   if (!/^[1-9]\d*$/.test(householdId) || id > 2_147_483_647) notFound();
 
-  const user = await requireUser();
-  const [household, { dateFormat }, households] = await Promise.all([
-    loadHousehold(user.id, id),
+  const household = await loadHousehold(user.id, id);
+  if (!household) notFound();
+
+  const [{ dateFormat }, households] = await Promise.all([
     loadPersonalPreferences(user.id),
     listHouseholds(user.id),
   ]);
-  if (!household) notFound();
 
   const adminCount = household.members.filter(
     ({ role }) => role === "admin",
