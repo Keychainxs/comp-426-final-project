@@ -430,14 +430,27 @@ async function main() {
         tx`update public.chores set rotation_order = ${[users.member]} where id = ${homeChore}`,
     ),
   );
-  blocks(
-    "member cannot create a chore",
+  allows(
+    "member can create a chore",
     await as(
       "member",
       (tx) =>
         tx`insert into public.chores (household_id, name, description) values (${home}, 'x', '')`,
     ),
   );
+  allows("member can edit and pause a chore", await as("member", (tx) =>
+    tx`update public.chores set name = 'Edited', status = 'paused' where id = ${homeChore}`));
+  blocks("member cannot delete a chore", await as("member", (tx) =>
+    tx`delete from public.chores where id = ${homeChore}`));
+  blocks("member cannot set an initial rotation", await as("member", (tx) =>
+    tx`insert into public.chores (household_id, name, description, rotation_order)
+       values (${home}, 'x', '', ${[users.member]})`));
+  blocks("member cannot choose a chore ID", await as("member", (tx) =>
+    tx`insert into public.chores (id, household_id, name, description) values (-1, ${home}, 'x', '')`));
+  blocks("member cannot change the scheduling cursor", await as("member", (tx) =>
+    tx`update public.chores set last_assigned_to = ${users.member} where id = ${homeChore}`));
+  blocks("member cannot move a chore between households", await as("member", (tx) =>
+    tx`update public.chores set household_id = ${other} where id = ${homeChore}`));
   blocks(
     "member cannot create an assignment",
     await as(
@@ -904,7 +917,7 @@ async function main() {
   check(
     "the saved rotation order persists",
     JSON.stringify(
-      (await loadHousehold(users.admin, home))?.rotations.find(
+      (await loadHousehold(users.admin, home))?.choreDefinitions.find(
         (r) => r.id === homeChore,
       )?.rotationOrder,
     ) === JSON.stringify([users.admin, users.member]),

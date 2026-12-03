@@ -43,7 +43,7 @@ export class AccessError extends Error {
 type Role = "admin" | "member";
 
 /** Runs `fn` under RLS and turns database permission errors into `AccessError`s. */
-async function run<T>(
+export async function withHouseholdAccess<T>(
   userId: string,
   fn: (tx: UserTransaction) => Promise<T>,
 ): Promise<T> {
@@ -92,7 +92,7 @@ async function roleIn(
   return row?.role ?? null;
 }
 
-async function requireRole(
+export async function requireRole(
   tx: UserTransaction,
   userId: string,
   householdId: number,
@@ -137,7 +137,7 @@ async function loadAssignment(tx: UserTransaction, assignmentId: number) {
 
 /** A member sets their own away status in a household. */
 export function setAway(userId: string, householdId: number, isAway: boolean) {
-  return run(userId, async (tx) => {
+  return withHouseholdAccess(userId, async (tx) => {
     await requireRole(tx, userId, householdId, "member");
     await tx
       .update(members)
@@ -165,22 +165,33 @@ export function availableMemberIds(tx: UserTransaction, householdId: number) {
 // Chores and rotations
 // ---------------------------------------------------------------------------
 
+/** Authorize a chore mutation against the household on the stored row. */
+export async function requireChoreRole(
+  tx: UserTransaction,
+  userId: string,
+  choreId: number,
+  role: Role,
+) {
+  const [chore] = await tx
+    .select({ householdId: chores.householdId })
+    .from(chores)
+    .where(eq(chores.id, choreId));
+  if (!chore) throw new AccessError("NOT_FOUND", "Chore not found.");
+  await requireRole(tx, userId, chore.householdId, role);
+  return chore.householdId;
+}
+
 /** An admin updates a chore, including its rotation order. */
 export function updateChore(
   userId: string,
   input: z.infer<typeof ChoreUpdate>,
 ) {
   const { choreId, ...changes } = input;
-  return run(userId, async (tx) => {
-    const [chore] = await tx
-      .select({ householdId: chores.householdId })
-      .from(chores)
-      .where(eq(chores.id, choreId));
-    if (!chore) throw new AccessError("NOT_FOUND", "Chore not found.");
-    await requireRole(tx, userId, chore.householdId, "admin");
+  return withHouseholdAccess(userId, async (tx) => {
+    const householdId = await requireChoreRole(tx, userId, choreId, "admin");
 
     if (changes.rotationOrder) {
-      const ids = await memberIds(tx, chore.householdId);
+      const ids = await memberIds(tx, householdId);
       if (changes.rotationOrder.some((id) => !ids.has(id))) {
         throw new AccessError(
           "BAD_REQUEST",
@@ -218,7 +229,7 @@ export function updateAssignment(
   userId: string,
   input: z.infer<typeof AssignmentUpdate>,
 ) {
-  return run(userId, async (tx) => {
+  return withHouseholdAccess(userId, async (tx) => {
     const assignment = await loadAssignment(tx, input.assignmentId);
     if (!assignment) {
       throw new AccessError("NOT_FOUND", "Assignment not found.");
@@ -286,7 +297,7 @@ export function updateAssignment(
 
 /** Swap requests the user is part of (as requester or recipient). */
 export function listSwapRequests(userId: string) {
-  return run(userId, (tx) =>
+  return withHouseholdAccess(userId, (tx) =>
     tx
       .select()
       .from(swaps)
@@ -302,7 +313,7 @@ export function requestSwap(
   userId: string,
   input: z.infer<typeof NewSwapRequest>,
 ) {
-  return run(userId, async (tx) => {
+  return withHouseholdAccess(userId, async (tx) => {
     const found = await tx
       .select({
         id: assignments.id,
@@ -399,7 +410,7 @@ export function respondToSwap(
   userId: string,
   input: z.infer<typeof SwapResponse>,
 ) {
-  return run(userId, async (tx) => {
+  return withHouseholdAccess(userId, async (tx) => {
     const [swap] = await tx
       .select({ recipientId: swaps.recipientId, status: swaps.status })
       .from(swaps)

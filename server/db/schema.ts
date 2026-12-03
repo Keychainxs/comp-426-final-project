@@ -239,9 +239,8 @@ export const choresTable = pgTable(
     ),
   },
   (t) => {
-    // Admin of the chore's household, and the rotation lists only members of
-    // that household. Duplicates are blocked by the check constraint below.
-    const adminWithValidRotation = sql`${isAdmin(t.householdId)} and ${t.rotationOrder} <@ array(select m.user_id from public.household_members m where m.household_id = ${t.householdId})`;
+    const validRotation = sql`${t.rotationOrder} <@ array(select m.user_id from public.household_members m where m.household_id = ${t.householdId})`;
+    const memberWithValidRotation = sql`${isMember(t.householdId)} and ${validRotation}`;
     return [
       check(
         "chores_rotation_order_no_duplicates",
@@ -252,17 +251,18 @@ export const choresTable = pgTable(
         to: authenticatedRole,
         using: isMember(t.householdId),
       }),
-      // Only admins can create, configure (including rotations) or delete chores.
+      // Keep the deployed policy names for in-place upgrades in 2-guards.sql.
+      // Column grants and the rotation trigger protect non-management fields.
       pgPolicy("chores_insert_admins", {
         for: "insert",
         to: authenticatedRole,
-        withCheck: adminWithValidRotation,
+        withCheck: sql`${memberWithValidRotation} and ${t.lastAssignedTo} is null and (cardinality(${t.rotationOrder}) = 0 or ${isAdmin(t.householdId)})`,
       }),
       pgPolicy("chores_update_admins", {
         for: "update",
         to: authenticatedRole,
-        using: isAdmin(t.householdId),
-        withCheck: adminWithValidRotation,
+        using: isMember(t.householdId),
+        withCheck: memberWithValidRotation,
       }),
       pgPolicy("chores_delete_admins", {
         for: "delete",
