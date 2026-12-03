@@ -14,6 +14,12 @@ import {
   Users,
   X,
 } from "lucide-react";
+import {
+  dialogHeader,
+  dialogIcon,
+  dialogPanel,
+  dialogTitle,
+} from "@/components/ui/dialog-styles";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
 import { PersonalSettingsLink } from "@/components/personal-settings-link";
@@ -583,13 +589,13 @@ export default function HomePage({
                   id="household-dialog"
                   aria-labelledby="household-dialog-title"
                   onClose={() => setHouseholdMode(null)}
-                  className="household-dialog m-auto w-[calc(100%-2rem)] max-w-lg rounded-[1.75rem] border border-[var(--dashboard-control-border)] bg-[var(--dashboard-surface)] text-[color:var(--dashboard-foreground)] shadow-[0_24px_90px_-12px_#000b,0_0_40px_var(--dashboard-shadow)] backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+                  className={dialogPanel}
                 >
                   {householdMode && (
                     <>
-                      <div className="flex items-start justify-between gap-4 border-b border-[var(--dashboard-hero-border)] bg-[radial-gradient(ellipse_at_top_left,var(--dashboard-hero-glow),transparent_70%),linear-gradient(135deg,var(--dashboard-hero-end),var(--dashboard-hero-start))] px-5 py-6 sm:px-7">
-                        <div className="flex items-center gap-4">
-                          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#d8fc43] text-[#161c10] shadow-[0_0_24px_var(--dashboard-shadow)]">
+                      <div className={dialogHeader}>
+                        <div className="flex min-w-0 items-center gap-4">
+                          <span className={dialogIcon}>
                             {householdMode === "create" ? (
                               <Plus size={25} aria-hidden="true" />
                             ) : (
@@ -598,7 +604,7 @@ export default function HomePage({
                           </span>
                           <h2
                             id="household-dialog-title"
-                            className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
+                            className={dialogTitle}
                           >
                             {householdMode === "create"
                               ? "Create Household"

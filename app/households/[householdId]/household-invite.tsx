@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export function HouseholdInvite({ code }: { code: string }) {
+export function HouseholdInvite({
+  code,
+  buttonClassName,
+}: {
+  code: string;
+  buttonClassName: string;
+}) {
   const [message, setMessage] = useState("");
 
   async function copyInvite(kind: "code" | "link") {
@@ -33,6 +39,7 @@ export function HouseholdInvite({ code }: { code: string }) {
       </code>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
+          className={buttonClassName}
           type="button"
           variant="outline"
           onClick={() => copyInvite("code")}
@@ -40,6 +47,7 @@ export function HouseholdInvite({ code }: { code: string }) {
           Copy Invite Code
         </Button>
         <Button
+          className={buttonClassName}
           type="button"
           variant="outline"
           onClick={() => copyInvite("link")}

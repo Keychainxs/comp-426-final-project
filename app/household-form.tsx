@@ -3,6 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  dialogBody,
+  dialogButton,
+  dialogInput,
+  dialogPrimaryButton,
+} from "@/components/ui/dialog-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -64,14 +70,14 @@ export function HouseholdForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 px-5 py-6 sm:px-7">
+    <form onSubmit={submit} className={`grid gap-3 ${dialogBody}`}>
       <Label htmlFor="household-input">
         {creating ? "Household Name" : "Invite Link or Code"}
       </Label>
       <Input
         id="household-input"
         autoFocus
-        className="h-12 rounded-xl bg-[var(--dashboard-inset)] px-4"
+        className={dialogInput}
         value={value}
         onChange={(event) => setValue(event.target.value)}
         maxLength={creating ? 100 : undefined}
@@ -91,7 +97,7 @@ export function HouseholdForm({
       <Button
         type="submit"
         disabled={pending}
-        className="mt-2 h-11 w-full rounded-xl bg-[#d8fc43] font-semibold text-[#161c10] hover:bg-[#c7eb32]"
+        className={`mt-2 w-full ${dialogButton} ${dialogPrimaryButton}`}
       >
         {creating
           ? pending

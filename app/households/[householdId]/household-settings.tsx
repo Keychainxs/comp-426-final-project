@@ -3,6 +3,17 @@
 import { ChevronDown, Settings } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  dialogActions,
+  dialogBody,
+  dialogButton,
+  dialogHeader,
+  dialogIcon,
+  dialogInput,
+  dialogPanel,
+  dialogPrimaryButton,
+  dialogTitle,
+} from "@/components/ui/dialog-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -60,7 +71,7 @@ export function HouseholdSettings({
     box.style.height = "";
     box.showModal();
     // Keep the dialog at its opening height when the member list expands.
-    box.style.height = `${box.getBoundingClientRect().height}px`;
+    box.style.height = `${box.offsetHeight}px`;
   }
 
   return (
@@ -83,192 +94,209 @@ export function HouseholdSettings({
           setConfirmation(null);
           setMembersOpen(false);
         }}
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg space-y-5 overflow-auto rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-6 [overflow-wrap:anywhere] text-[color:var(--dashboard-foreground)] shadow-lg backdrop:bg-black/50"
+        className={dialogPanel}
       >
-        <h2 id="household-settings-title" className="text-xl font-semibold">
-          {confirmation === "delete"
-            ? `Delete ${name}?`
-            : confirmation === "leave"
-              ? `Leave ${name}?`
-              : confirmation === "reset"
-                ? "Reset Invite Link?"
-                : roleChange
-                  ? `Change ${roleChange.member.name}’s Role?`
-                  : "Household Settings"}
-        </h2>
-        {isAdmin && confirmation === "delete" ? (
-          <DeleteConfirmation
-            householdId={householdId}
-            name={name}
-            onCancel={() => setConfirmation(null)}
-          />
-        ) : roleChange ? (
-          <SettingsConfirmation
-            key={roleChange.member.id}
-            action={() =>
-              saveHouseholdMemberRole(
-                householdId,
-                roleChange.member.id,
-                roleChange.role,
-              )
-            }
-            description={`${roleChange.member.name} Will Become a Household ${roleLabel(roleChange.role)}.`}
-            label={`Confirm ${roleLabel(roleChange.role)} Role`}
-            destructive={false}
-            onComplete={() => setConfirmation(null)}
-          />
-        ) : confirmation === "leave" || confirmation === "reset" ? (
-          <SettingsConfirmation
-            key={confirmation}
-            action={() =>
-              confirmation === "leave"
-                ? confirmLeaveHousehold(householdId)
-                : resetInviteLink(householdId)
-            }
-            description={
-              confirmation === "leave"
-                ? "You’ll Lose Access to This Household and Will Need an Invite to Rejoin."
-                : "The Current Invite Link and Code Will Stop Working."
-            }
-            label={
-              confirmation === "leave" ? "Leave Household" : "Reset Invite Link"
-            }
-            destructive={confirmation === "leave"}
-            onComplete={() => setConfirmation(null)}
-          />
-        ) : (
-          <>
-            <section className="space-y-1">
-              <h3 className="font-semibold">General</h3>
-              {isAdmin ? (
-                <RenameHouseholdForm
-                  key={name}
-                  householdId={householdId}
-                  name={name}
-                />
-              ) : (
-                <dl>
-                  <dt className="text-sm text-[color:var(--dashboard-muted)]">
-                    Household Name
-                  </dt>
-                  <dd>{name}</dd>
-                </dl>
+        <div className={dialogHeader}>
+          <div className="flex min-w-0 items-center gap-4">
+            <span className={dialogIcon}>
+              <Settings size={23} aria-hidden="true" />
+            </span>
+            <h2 id="household-settings-title" className={dialogTitle}>
+              {confirmation === "delete"
+                ? `Delete ${name}?`
+                : confirmation === "leave"
+                  ? `Leave ${name}?`
+                  : confirmation === "reset"
+                    ? "Reset Invite Link?"
+                    : roleChange
+                      ? `Change ${roleChange.member.name}’s Role?`
+                      : "Household Settings"}
+            </h2>
+          </div>
+        </div>
+        <div className={`space-y-5 [overflow-wrap:anywhere] ${dialogBody}`}>
+          {isAdmin && confirmation === "delete" ? (
+            <DeleteConfirmation
+              householdId={householdId}
+              name={name}
+              onCancel={() => setConfirmation(null)}
+            />
+          ) : roleChange ? (
+            <SettingsConfirmation
+              key={roleChange.member.id}
+              action={() =>
+                saveHouseholdMemberRole(
+                  householdId,
+                  roleChange.member.id,
+                  roleChange.role,
+                )
+              }
+              description={`${roleChange.member.name} Will Become a Household ${roleLabel(roleChange.role)}.`}
+              label={`Confirm ${roleLabel(roleChange.role)} Role`}
+              destructive={false}
+              onComplete={() => setConfirmation(null)}
+            />
+          ) : confirmation === "leave" || confirmation === "reset" ? (
+            <SettingsConfirmation
+              key={confirmation}
+              action={() =>
+                confirmation === "leave"
+                  ? confirmLeaveHousehold(householdId)
+                  : resetInviteLink(householdId)
+              }
+              description={
+                confirmation === "leave"
+                  ? "You’ll Lose Access to This Household and Will Need an Invite to Rejoin."
+                  : "The Current Invite Link and Code Will Stop Working."
+              }
+              label={
+                confirmation === "leave" ? "Leave Household" : "Reset Invite Link"
+              }
+              destructive={confirmation === "leave"}
+              onComplete={() => setConfirmation(null)}
+            />
+          ) : (
+            <>
+              <section className="space-y-1">
+                <h3 className="font-semibold">General</h3>
+                {isAdmin ? (
+                  <RenameHouseholdForm
+                    key={name}
+                    householdId={householdId}
+                    name={name}
+                  />
+                ) : (
+                  <dl>
+                    <dt className="text-sm text-[color:var(--dashboard-muted)]">
+                      Household Name
+                    </dt>
+                    <dd>{name}</dd>
+                  </dl>
+                )}
+              </section>
+              <section className="space-y-1">
+                {isAdmin ? (
+                  <TimeZoneForm
+                    key={timeZone}
+                    householdId={householdId}
+                    timeZone={timeZone}
+                  />
+                ) : (
+                  <dl>
+                    <dt className="text-sm text-[color:var(--dashboard-muted)]">
+                      Time Zone
+                    </dt>
+                    <dd>{householdTimeZoneLabel(timeZone)}</dd>
+                  </dl>
+                )}
+              </section>
+              <details
+                className="group space-y-1"
+                open={membersOpen}
+                onToggle={(event) => setMembersOpen(event.currentTarget.open)}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg font-semibold text-[color:var(--dashboard-accent)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+                  Members
+                  <ChevronDown
+                    size={16}
+                    className="group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <ul className="divide-y divide-[var(--dashboard-divider)]">
+                  {members.map((member) => {
+                    const role = member.role === "admin" ? "member" : "admin";
+                    const isLastAdmin =
+                      member.role === "admin" && adminCount === 1;
+                    return (
+                      <li
+                        key={member.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium">{member.name}</p>
+                          <p className="text-sm text-[color:var(--dashboard-muted)]">
+                            {roleLabel(member.role)}
+                          </p>
+                        </div>
+                        {isAdmin && !isLastAdmin && (
+                          <Button
+                            className={dialogButton}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConfirmation({ member, role })}
+                            aria-label={`Make ${member.name} ${roleLabel(role)}`}
+                          >
+                            {role === "admin" ? "Make Admin" : "Make Member"}
+                          </Button>
+                        )}
+                        {isAdmin && isLastAdmin && (
+                          <span className="text-sm text-[color:var(--dashboard-muted)]">
+                            Only Admin
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+              {isAdmin && inviteCode !== null && (
+                <section>
+                  <h3 className="font-semibold">Invites</h3>
+                  <HouseholdInvite
+                    key={inviteCode}
+                    code={inviteCode}
+                    buttonClassName={dialogButton}
+                  />
+                  <Button
+                    className={`mt-3 ${dialogButton}`}
+                    type="button"
+                    variant="outline"
+                    onClick={() => setConfirmation("reset")}
+                  >
+                    Reset Invite Link
+                  </Button>
+                </section>
               )}
-            </section>
-            <section className="space-y-1">
-              {isAdmin ? (
-                <TimeZoneForm
-                  key={timeZone}
-                  householdId={householdId}
-                  timeZone={timeZone}
-                />
-              ) : (
-                <dl>
-                  <dt className="text-sm text-[color:var(--dashboard-muted)]">
-                    Time Zone
-                  </dt>
-                  <dd>{householdTimeZoneLabel(timeZone)}</dd>
-                </dl>
-              )}
-            </section>
-            <details
-              className="group space-y-1"
-              open={membersOpen}
-              onToggle={(event) => setMembersOpen(event.currentTarget.open)}
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg font-semibold text-[color:var(--dashboard-accent)] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-                Members
-                <ChevronDown
-                  size={16}
-                  className="group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </summary>
-              <ul className="divide-y divide-[var(--dashboard-divider)]">
-                {members.map((member) => {
-                  const role = member.role === "admin" ? "member" : "admin";
-                  const isLastAdmin =
-                    member.role === "admin" && adminCount === 1;
-                  return (
-                    <li
-                      key={member.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium">{member.name}</p>
-                        <p className="text-sm text-[color:var(--dashboard-muted)]">
-                          {roleLabel(member.role)}
-                        </p>
-                      </div>
-                      {isAdmin && !isLastAdmin && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setConfirmation({ member, role })}
-                          aria-label={`Make ${member.name} ${roleLabel(role)}`}
-                        >
-                          {role === "admin" ? "Make Admin" : "Make Member"}
-                        </Button>
-                      )}
-                      {isAdmin && isLastAdmin && (
-                        <span className="text-sm text-[color:var(--dashboard-muted)]">
-                          Only Admin
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-            {isAdmin && inviteCode !== null && (
-              <section>
-                <h3 className="font-semibold">Invites</h3>
-                <HouseholdInvite key={inviteCode} code={inviteCode} />
+              <div className={dialogActions}>
                 <Button
-                  className="mt-3"
+                  className={dialogButton}
                   type="button"
                   variant="outline"
-                  onClick={() => setConfirmation("reset")}
+                  onClick={() => dialog.current?.close()}
                 >
-                  Reset Invite Link
+                  Close
                 </Button>
-              </section>
-            )}
-            <div className="flex flex-wrap justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => dialog.current?.close()}
-              >
-                Close
-              </Button>
-              {canLeave && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => setConfirmation("leave")}
-                >
-                  Leave Household
-                </Button>
+                {canLeave && (
+                  <Button
+                    className={dialogButton}
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setConfirmation("leave")}
+                  >
+                    Leave Household
+                  </Button>
+                )}
+                {isAdmin && (
+                  <Button
+                    className={dialogButton}
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setConfirmation("delete")}
+                  >
+                    Delete Household
+                  </Button>
+                )}
+              </div>
+              {!canLeave && (
+                <p className="text-sm text-[color:var(--dashboard-muted)]">
+                  The Last Admin Cannot Leave the Household.
+                </p>
               )}
-              {isAdmin && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => setConfirmation("delete")}
-                >
-                  Delete Household
-                </Button>
-              )}
-            </div>
-            {!canLeave && (
-              <p className="text-sm text-[color:var(--dashboard-muted)]">
-                The Last Admin Cannot Leave the Household.
-              </p>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </div>
       </dialog>
     </>
   );
@@ -292,6 +320,7 @@ function RenameHouseholdForm({
     <form action={submit} className="space-y-2" aria-busy={pending}>
       <Label htmlFor="rename-household-name">Household Name</Label>
       <Input
+        className={dialogInput}
         id="rename-household-name"
         name="householdName"
         value={draft}
@@ -306,6 +335,7 @@ function RenameHouseholdForm({
         </p>
       )}
       <Button
+        className={`${dialogButton} ${dialogPrimaryButton}`}
         type="submit"
         disabled={pending || !trimmedName || trimmedName === name}
       >
@@ -337,7 +367,7 @@ function TimeZoneForm({
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         disabled={pending}
-        className="border-input h-9 w-full rounded-md border bg-[var(--dashboard-surface)] px-3 text-sm"
+        className={`border-input border text-sm ${dialogInput}`}
       >
         {!householdTimeZones.some(([value]) => value === timeZone) && (
           <option value={timeZone}>{householdTimeZoneLabel(timeZone)}</option>
@@ -353,7 +383,11 @@ function TimeZoneForm({
           {error}
         </p>
       )}
-      <Button type="submit" disabled={pending || draft === timeZone}>
+      <Button
+        className={`${dialogButton} ${dialogPrimaryButton}`}
+        type="submit"
+        disabled={pending || draft === timeZone}
+      >
         {pending ? "Saving…" : "Save Time Zone"}
       </Button>
     </form>
@@ -387,8 +421,9 @@ function SettingsConfirmation({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className={dialogActions}>
         <Button
+          className={dialogButton}
           type="button"
           variant="outline"
           onClick={onComplete}
@@ -397,6 +432,9 @@ function SettingsConfirmation({
           Cancel
         </Button>
         <Button
+          className={
+            destructive ? dialogButton : `${dialogButton} ${dialogPrimaryButton}`
+          }
           type="submit"
           variant={destructive ? "destructive" : "default"}
           disabled={pending}
@@ -437,6 +475,7 @@ function DeleteConfirmation({
           Type the Household Name to Confirm
         </Label>
         <Input
+          className={dialogInput}
           id="delete-household-name"
           ref={input}
           name="householdName"
@@ -452,8 +491,9 @@ function DeleteConfirmation({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className={dialogActions}>
         <Button
+          className={dialogButton}
           type="button"
           variant="outline"
           disabled={pending}
@@ -462,6 +502,7 @@ function DeleteConfirmation({
           Cancel
         </Button>
         <Button
+          className={dialogButton}
           type="submit"
           variant="destructive"
           disabled={pending || confirmation !== name}
