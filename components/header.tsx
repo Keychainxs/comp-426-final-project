@@ -34,8 +34,20 @@ export default function Header() {
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => setUserId(session?.user.id ?? null),
-    );
+      (_event, session) => {
+        const nextUserId = session?.user.id ?? null;
+        setUserId(nextUserId);
+        if (!nextUserId) {
+          queryClient.removeQueries({
+            queryKey: getQueryKey(
+              api.profiles.getAuthedUserProfile,
+              undefined,
+              "query",
+            ),
+            exact: true,
+          });
+        }
+      },
 
     return () => subscription.unsubscribe();
   }, [supabase]);
