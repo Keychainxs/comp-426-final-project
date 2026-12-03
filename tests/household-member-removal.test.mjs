@@ -126,7 +126,8 @@ test("locks the household before checking admins and scopes deletion to the requ
   assert.deepEqual(queries[4].params, [householdId, memberId, false]);
   assert.match(queries[5].sql, /^update "chore_assignments"/i);
   assert.match(queries[5].sql, /"assigned_to" = \$1/i);
-  assert.deepEqual(queries[5].params, [null, 101, 102]);
+  assert.match(queries[5].sql, /"completed" = \$4/i);
+  assert.deepEqual(queries[5].params, [null, 101, 102, false]);
   assert.match(queries[6].sql, /^update "swap_requests"/i);
   assert.match(queries[6].sql, /"status" = \$1/i);
   assert.ok(queries[6].params.includes(101));
@@ -156,7 +157,8 @@ test("declines pending swaps using assignment IDs captured before unassigning", 
   // The assignments are unassigned first, then the captured IDs are used to
   // close any pending swaps that reference either affected assignment.
   assert.match(queries[5].sql, /^update "chore_assignments"/i);
-  assert.deepEqual(queries[5].params, [null, 101, 102]);
+  assert.match(queries[5].sql, /"completed" = \$4/i);
+  assert.deepEqual(queries[5].params, [null, 101, 102, false]);
   assert.match(queries[6].sql, /^update "swap_requests"/i);
   assert.ok(queries[6].params.includes(101));
   assert.ok(queries[6].params.includes(102));

@@ -295,7 +295,14 @@ function removeMembership(
         await tx
           .update(choreAssignmentsTable)
           .set({ assignedTo: null })
-          .where(inArray(choreAssignmentsTable.id, affectedAssignmentIds));
+          .where(
+            and(
+              inArray(choreAssignmentsTable.id, affectedAssignmentIds),
+              // Completion can race with the ID capture above. Recheck the
+              // state at update time so completed history keeps its assignee.
+              eq(choreAssignmentsTable.completed, false),
+            ),
+          );
 
         // A swap cannot remain actionable after either offered assignment has
         // become unassigned. Use the captured IDs, not the changed assignment rows.
