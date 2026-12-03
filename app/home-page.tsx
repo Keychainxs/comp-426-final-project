@@ -29,7 +29,7 @@ import {
 import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
-import { markChoreComplete } from "./dashboard-actions";
+import { assignChore, markChoreComplete } from "./dashboard-actions";
 import { HouseholdForm } from "./household-form";
 
 type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
@@ -41,6 +41,7 @@ type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
 export default function HomePage({
   chores,
   households,
+  householdMembers,
   pendingSwaps,
   userId,
   inviteCode,
@@ -139,6 +140,18 @@ export default function HomePage({
         // Keep the assignment visible when the write fails.
       }
       setError("Couldn’t Complete This Chore. Please Try Again.");
+    });
+  }
+
+  function assignOpenChore(assignmentId: number, assigneeId: string) {
+    setError("");
+    startSaving(async () => {
+      try {
+        if (await assignChore(assignmentId, assigneeId)) return;
+      } catch {
+        // Keep the unassigned occurrence visible when the write fails.
+      }
+      setError("Couldn’t Assign This Chore. Refresh and Try Again.");
     });
   }
 
@@ -336,6 +349,7 @@ export default function HomePage({
                   ({
                     choreId,
                     assignmentId,
+                    householdId,
                     name,
                     household: householdName,
                     assignedTo,
@@ -432,6 +446,44 @@ export default function HomePage({
                               </p>
                             )}
                           </div>
+                          {!completed &&
+                            assignmentId !== null &&
+                            assignedTo === null && (
+                              <label className="flex items-center gap-2 text-sm text-[color:var(--dashboard-muted)]">
+                                <span className="sr-only">
+                                  Assign {name} to
+                                </span>
+                                <select
+                                  aria-label={`Assign ${name} to a household member`}
+                                  defaultValue=""
+                                  disabled={saving}
+                                  onChange={(event) => {
+                                    if (event.target.value) {
+                                      assignOpenChore(
+                                        assignmentId,
+                                        event.target.value,
+                                      );
+                                    }
+                                  }}
+                                  className="max-w-44 rounded-lg border border-[var(--dashboard-control-border)] bg-[var(--dashboard-background)] px-2 py-1.5 text-sm text-[color:var(--dashboard-control-text)] focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)]"
+                                >
+                                  <option value="">Assign to…</option>
+                                  {householdMembers
+                                    .filter(
+                                      (member) =>
+                                        member.householdId === householdId,
+                                    )
+                                    .map((member) => (
+                                      <option
+                                        key={member.userId}
+                                        value={member.userId}
+                                      >
+                                        {member.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                            )}
                           <span
                             className={`rounded-full px-2.5 py-1 text-sm font-medium ${
                               completed

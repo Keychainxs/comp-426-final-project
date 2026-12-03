@@ -124,7 +124,7 @@ test("dashboard preferences reject nonmember households and save accepted values
   const { actions, calls } = settingsFixture();
   const form = formData({
     householdId: "99",
-    choreFilter: "open",
+    choreFilter: "upcoming",
     dateFormat: "dayFirst",
   });
   assert.equal(
@@ -140,7 +140,7 @@ test("dashboard preferences reject nonmember households and save accepted values
   );
   assert.deepEqual(calls.cookies[0].slice(0, 2), [
     "personal-preferences-signed-in-user",
-    "42|open|dayFirst",
+    "42|upcoming|dayFirst",
   ]);
   assert.equal(calls.cookies[0][2].httpOnly, true);
 });
@@ -150,7 +150,7 @@ test("invalid preferences fall back and date formats leave the calendar day unch
     preferences.parsePersonalPreferences("0", "constructor", "unknown"),
     {
       householdId: "",
-      choreFilter: "open",
+      choreFilter: "upcoming",
       dateFormat: "us",
     },
   );

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   choreAssignmentsTable,
@@ -7,6 +7,7 @@ import {
   householdMembersTable,
   householdsTable,
   profilesTable,
+  swapRequestsTable,
 } from "@/server/db/schema";
 import { inviteCodeFromInput } from "@/utils/household-invites";
 
@@ -261,21 +262,73 @@ function removeMembership(
         return "last-admin";
       }
 
-      const removal = tx
-        .delete(householdMembersTable)
+      const [memberToRemove] = await tx
+        .select({ userId: householdMembersTable.userId })
+        .from(householdMembersTable)
         .where(
           and(membershipScope, eq(householdMembersTable.userId, memberId)),
         );
+      if (!memberToRemove) return "forbidden";
 
-      if (!requiresAdmin) {
-        const [membership] = await removal.returning({
-          userId: householdMembersTable.userId,
-        });
-        return membership ? "removed" : "forbidden";
-      }
+      const affectedAssignments = tx
+        .select({ id: choreAssignmentsTable.id })
+        .from(choreAssignmentsTable)
+        .innerJoin(
+          choresTable,
+          eq(choresTable.id, choreAssignmentsTable.choreId),
+        )
+        .where(
+          and(
+            eq(choresTable.householdId, householdId),
+            eq(choreAssignmentsTable.assignedTo, memberId),
+            eq(choreAssignmentsTable.completed, false),
+          ),
+        );
 
-      await removal;
-      return "removed";
+      // Keep unfinished occurrences and their due dates, but make them
+      // available for reassignment. Completed history is deliberately intact.
+      await tx
+        .update(choreAssignmentsTable)
+        .set({ assignedTo: null })
+        .where(inArray(choreAssignmentsTable.id, affectedAssignments));
+
+      // A swap cannot remain actionable after either offered assignment has
+      // become unassigned.
+      await tx
+        .update(swapRequestsTable)
+        .set({ status: "declined" })
+        .where(
+          and(
+            eq(swapRequestsTable.status, "pending"),
+            or(
+              inArray(
+                swapRequestsTable.requesterAssignmentId,
+                affectedAssignments,
+              ),
+              inArray(
+                swapRequestsTable.recipientAssignmentId,
+                affectedAssignments,
+              ),
+            ),
+          ),
+        );
+
+      // Rotation order is stored per chore. Remove only this household's
+      // departing member, and clear lastAssignedTo if it points to them.
+      await tx
+        .update(choresTable)
+        .set({
+          rotationOrder: sql`array_remove(${choresTable.rotationOrder}, ${memberId})`,
+          lastAssignedTo: sql`case when ${choresTable.lastAssignedTo} = ${memberId} or cardinality(array_remove(${choresTable.rotationOrder}, ${memberId})) = 0 then null else ${choresTable.lastAssignedTo} end`,
+        })
+        .where(eq(choresTable.householdId, householdId));
+
+      const [membership] = await tx
+        .delete(householdMembersTable)
+        .where(and(membershipScope, eq(householdMembersTable.userId, memberId)))
+        .returning({ userId: householdMembersTable.userId });
+
+      return membership ? "removed" : "forbidden";
     },
     { isolationLevel: "read committed" },
   );

@@ -154,7 +154,7 @@ export const choresTable = pgTable("chores", {
  * Defines the `chore_assignments` database table with the following fields:
  * - `id` (serial, primary key)
  * - `choreId` (integer, foreign key to the `choresTable.id` column)
- * - `assignedTo` (text, foreign key to the `profilesTable.id` column)
+ * - `assignedTo` (nullable text, foreign key to `profilesTable.id`)
  * - `dueDate` (date, required)
  * - `completed` (boolean, default=false)
  * - `completedAt` (timestamp with time zone, optional; set when completed)
@@ -164,9 +164,9 @@ export const choreAssignmentsTable = pgTable("chore_assignments", {
   choreId: integer("chore_id")
     .notNull()
     .references(() => choresTable.id, { onDelete: "cascade" }),
-  assignedTo: text("assigned_to")
-    .notNull()
-    .references(() => profilesTable.id, { onDelete: "cascade" }),
+  assignedTo: text("assigned_to").references(() => profilesTable.id, {
+    onDelete: "set null",
+  }),
   dueDate: date("due_date").notNull(),
   completed: boolean("completed").notNull().default(false),
   completedAt: timestamp("completed_at", { withTimezone: true }),

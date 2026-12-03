@@ -46,21 +46,26 @@ cp .env.example .env
 
 Fill in the three values. The whole team uses the **same** values, from the one shared Supabase project. Share them privately (never commit `.env`; it is gitignored).
 
-| Variable | Where it comes from in the Supabase dashboard |
-| --- | --- |
-| `DATABASE_URL` | **Connect** button → **Session pooler** connection string (host ends in `pooler.supabase.com`, port `5432`), with `[YOUR-PASSWORD]` replaced by the database password. Do not use the transaction pooler (port `6543`): `npx drizzle-kit push` hangs on it. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Project Settings → API → Project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → publishable key |
+| Variable                               | Where it comes from in the Supabase dashboard                                                                                                                                                                                                               |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                         | **Connect** button → **Session pooler** connection string (host ends in `pooler.supabase.com`, port `5432`), with `[YOUR-PASSWORD]` replaced by the database password. Do not use the transaction pooler (port `6543`): `npx drizzle-kit push` hangs on it. |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Project Settings → API → Project URL                                                                                                                                                                                                                        |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → publishable key                                                                                                                                                                                                               |
 
 If the database password has special characters (`@ # / :` and so on), URL-encode them in `DATABASE_URL`.
 
 Check: `git status` does **not** list `.env`.
 
-### 4. Create the table (ONE person, once, and again after each schema change)
+### 4. Create or update the database schema (ONE person, once, and after each schema change)
 
 ```bash
 npx drizzle-kit push
 ```
+
+For the household departure and reassignment changes, this updates
+`chore_assignments.assigned_to` to allow `NULL` and changes its profile foreign
+key to `ON DELETE SET NULL`. The equivalent SQL is also included in
+`migrations/0001_unassignable_chore_assignments.sql` for manual application.
 
 Check: Supabase dashboard → Table Editor shows a `profiles` table with `id`, `name` and `handle`.
 
@@ -85,23 +90,23 @@ npm run dev      # check: http://localhost:3000 redirects to /login
 
 ## Project structure
 
-| Path | What it is |
-| --- | --- |
-| `utils/config.ts` | `APP_NAME`: change the app's name in one place |
-| `app/layout.tsx` | Root layout (theme, tRPC provider, header) |
-| `app/page.tsx` → `app/home-page.tsx` | Protected home page (`/`), currently a welcome placeholder |
-| `app/login/page.tsx`, `app/signup/page.tsx` | Authentication pages |
-| `app/api/trpc/[trpc]/route.ts` | tRPC API endpoint |
-| `server/api/trpc.ts` | tRPC setup, `publicProcedure` and `protectedProcedure` |
-| `server/api/root.ts` | Root router: register new routers here |
-| `server/api/routers/profiles.ts` | Example procedures (`getAuthedUserProfile`, `handleNewUser`) |
-| `server/db/schema.ts` | Drizzle table definitions |
-| `server/db/relations.ts` | Drizzle relations (`defineRelations`) |
-| `server/models/` | Zod input and output models |
-| `utils/supabase/` | Supabase clients, `requireUser()` page guard, session refresh |
-| `components/header.tsx` | Top bar with theme toggle and sign-out |
-| `components/ui/` | shadcn/ui components |
-| `proxy.ts` | Refreshes the Supabase session on each request |
+| Path                                        | What it is                                                    |
+| ------------------------------------------- | ------------------------------------------------------------- |
+| `utils/config.ts`                           | `APP_NAME`: change the app's name in one place                |
+| `app/layout.tsx`                            | Root layout (theme, tRPC provider, header)                    |
+| `app/page.tsx` → `app/home-page.tsx`        | Protected home page (`/`), currently a welcome placeholder    |
+| `app/login/page.tsx`, `app/signup/page.tsx` | Authentication pages                                          |
+| `app/api/trpc/[trpc]/route.ts`              | tRPC API endpoint                                             |
+| `server/api/trpc.ts`                        | tRPC setup, `publicProcedure` and `protectedProcedure`        |
+| `server/api/root.ts`                        | Root router: register new routers here                        |
+| `server/api/routers/profiles.ts`            | Example procedures (`getAuthedUserProfile`, `handleNewUser`)  |
+| `server/db/schema.ts`                       | Drizzle table definitions                                     |
+| `server/db/relations.ts`                    | Drizzle relations (`defineRelations`)                         |
+| `server/models/`                            | Zod input and output models                                   |
+| `utils/supabase/`                           | Supabase clients, `requireUser()` page guard, session refresh |
+| `components/header.tsx`                     | Top bar with theme toggle and sign-out                        |
+| `components/ui/`                            | shadcn/ui components                                          |
+| `proxy.ts`                                  | Refreshes the Supabase session on each request                |
 
 ## Adding a feature
 

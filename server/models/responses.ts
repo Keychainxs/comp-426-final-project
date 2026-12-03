@@ -96,7 +96,7 @@ export const Chore = z.object({
 export const ChoreAssignment = z.object({
   id: z.number(),
   choreId: z.number(),
-  assignedTo: z.string(),
+  assignedTo: z.string().nullable(),
   dueDate: DateString,
   completed: z.boolean(),
   completedAt: z.date().nullable(),

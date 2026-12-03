@@ -22,14 +22,24 @@ const memberId = "member";
 
 function stubTransaction(
   t,
-  { householdExists = true, admins = [adminId], removedMember, respond } = {},
+  {
+    householdExists = true,
+    admins = [adminId],
+    removedMember,
+    membershipExists = true,
+    respond,
+  } = {},
 ) {
   const queries = [];
   const responses = [
     [],
     householdExists ? [[householdId]] : [],
     admins.map((id) => [id]),
-    removedMember ? [[removedMember]] : [],
+    membershipExists ? [[removedMember ?? memberId]] : [],
+    [],
+    [],
+    [],
+    membershipExists ? [[removedMember ?? memberId]] : [],
   ];
 
   const begin = t.mock.method(client, "begin", async (runTransaction) =>
@@ -85,8 +95,8 @@ test("allows an admin to remove themselves when another admin remains", async (t
     await removeHouseholdMember(adminId, householdId, adminId),
     "removed",
   );
-  assert.match(queries[3].sql, /^delete from "household_members"/i);
-  assert.deepEqual(queries[3].params, [householdId, adminId]);
+  assert.match(queries[7].sql, /^delete from "household_members"/i);
+  assert.deepEqual(queries[7].params, [householdId, adminId]);
 });
 
 test("locks the household before checking admins and scopes deletion to the requested membership", async (t) => {
@@ -97,7 +107,7 @@ test("locks the household before checking admins and scopes deletion to the requ
     "removed",
   );
   assert.equal(begin.mock.callCount(), 1);
-  assert.equal(queries.length, 4);
+  assert.equal(queries.length, 8);
   assert.match(
     queries[0].sql,
     /^set transaction isolation level read committed$/i,
@@ -109,11 +119,20 @@ test("locks the household before checking admins and scopes deletion to the requ
     /from "household_members".*where .*"household_id" = \$1\)? and .*"role" = \$2/i,
   );
   assert.deepEqual(queries[2].params, [householdId, "admin"]);
+  assert.match(queries[3].sql, /^select .*from "household_members"/i);
+  assert.deepEqual(queries[3].params, [householdId, memberId]);
+  assert.match(queries[4].sql, /^update "chore_assignments"/i);
+  assert.match(queries[4].sql, /"assigned_to" = \$1/i);
+  assert.match(queries[5].sql, /^update "swap_requests"/i);
+  assert.match(queries[5].sql, /"status" = \$1/i);
+  assert.match(queries[6].sql, /^update "chores"/i);
+  assert.match(queries[6].sql, /array_remove/i);
+  assert.match(queries[6].sql, /cardinality/i);
   assert.match(
-    queries[3].sql,
+    queries[7].sql,
     /^delete from "household_members" where .*"household_id" = \$1\)? and .*"user_id" = \$2/i,
   );
-  assert.deepEqual(queries[3].params, [householdId, memberId]);
+  assert.deepEqual(queries[7].params, [householdId, memberId]);
 });
 
 test("renaming rejects invalid names before opening a transaction", async (t) => {
@@ -250,11 +269,8 @@ test("members can leave by deleting only their own membership", async (t) => {
 
   assert.equal(await leaveHousehold(memberId, householdId), "removed");
   assert.match(queries[1].sql, /for no key update$/i);
-  assert.match(
-    queries[3].sql,
-    /^delete from "household_members" where .*"household_id".*"user_id".*returning/i,
-  );
-  assert.deepEqual(queries[3].params, [householdId, memberId]);
+  assert.match(queries[7].sql, /^delete from "household_members".*returning/i);
+  assert.deepEqual(queries[7].params, [householdId, memberId]);
 });
 
 test("the sole admin cannot leave from household settings", async (t) => {
@@ -271,11 +287,11 @@ test("an admin can leave when another admin remains", async (t) => {
   });
 
   assert.equal(await leaveHousehold(adminId, householdId), "removed");
-  assert.deepEqual(queries[3].params, [householdId, adminId]);
+  assert.deepEqual(queries[7].params, [householdId, adminId]);
 });
 
 test("leaving fails if no membership belongs to the caller", async (t) => {
-  stubTransaction(t);
+  stubTransaction(t, { membershipExists: false });
 
   assert.equal(await leaveHousehold(memberId, householdId), "forbidden");
 });
@@ -313,7 +329,7 @@ test("promotion updates only the selected household membership", async (t) => {
 });
 
 test("a missing target membership cannot be promoted", async (t) => {
-  stubTransaction(t);
+  stubTransaction(t, { membershipExists: false, removedMember: undefined });
   assert.equal(
     await changeHouseholdMemberRole(adminId, householdId, memberId, "admin"),
     "not-member",
@@ -371,13 +387,23 @@ function simulateMembershipTransactions(t) {
               unlock,
               "Membership operations must acquire the household lock first",
             );
-            if (sql.startsWith("select")) {
+            if (sql.startsWith("select") && params[1] === "admin") {
               assert.deepEqual(params, [householdId, "admin"]);
               return [...roster]
                 .filter(([, role]) => role === "admin")
                 .map(([id]) => [id]);
             }
-            if (sql.startsWith("update")) {
+            if (sql.startsWith("select") && params.length === 2) {
+              assert.deepEqual(params, [householdId, params[1]]);
+              return roster.has(params[1]) ? [[params[1]]] : [];
+            }
+            if (
+              sql.startsWith('update "chore_assignments"') ||
+              sql.startsWith('update "swap_requests"') ||
+              sql.startsWith('update "chores"')
+            )
+              return [];
+            if (sql.startsWith('update "household_members"')) {
               const [role, id, target] = params;
               assert.equal(id, householdId);
               if (!roster.has(target)) return [];
@@ -387,8 +413,9 @@ function simulateMembershipTransactions(t) {
             assert.match(sql, /^delete from "household_members"/i);
             const [id, target] = params;
             assert.equal(id, householdId);
+            if (!roster.has(target)) return [];
             roster.delete(target);
-            return [];
+            return [[target]];
           })();
           return Object.assign(result, { values: () => result });
         },

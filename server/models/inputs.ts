@@ -118,7 +118,7 @@ export const AssignmentIdentity = z.object({
  */
 export const AssignmentUpdate = AssignmentIdentity.extend({
   completed: z.boolean().optional(),
-  assignedTo: z.string().optional(),
+  assignedTo: z.string().nullable().optional(),
 }).refine((v) => v.completed !== undefined || v.assignedTo !== undefined, {
   message: "Provide `completed`, `assignedTo`, or both.",
 });
