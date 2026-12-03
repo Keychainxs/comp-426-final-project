@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { db } from "@/server/db";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { asUser, db, type UserTransaction } from "@/server/db";
 import {
   choreAssignmentsTable,
   choresTable,
@@ -11,27 +12,36 @@ import {
 } from "@/server/db/schema";
 import { inviteCodeFromInput } from "@/utils/household-invites";
 
+/** The user's households. Runs under RLS as `userId`. */
 export function listHouseholds(userId: string) {
-  return db
-    .select({
-      id: householdsTable.id,
-      name: householdsTable.name,
-      role: householdMembersTable.role,
-      inviteCode: sql<
-        string | null
-      >`case when ${householdMembersTable.role} = 'admin' then ${householdsTable.inviteCode} end`,
-    })
-    .from(householdMembersTable)
-    .innerJoin(
-      householdsTable,
-      eq(householdsTable.id, householdMembersTable.householdId),
-    )
-    .where(eq(householdMembersTable.userId, userId))
-    .orderBy(asc(householdsTable.name), asc(householdsTable.id));
+  return asUser(userId, (tx) =>
+    tx
+      .select({
+        id: householdsTable.id,
+        name: householdsTable.name,
+        role: householdMembersTable.role,
+        inviteCode: sql<
+          string | null
+        >`case when ${householdMembersTable.role} = 'admin' then ${householdsTable.inviteCode} end`,
+      })
+      .from(householdMembersTable)
+      .innerJoin(
+        householdsTable,
+        eq(householdsTable.id, householdMembersTable.householdId),
+      )
+      .where(eq(householdMembersTable.userId, userId))
+      .orderBy(asc(householdsTable.name), asc(householdsTable.id)),
+  );
 }
 
+/**
+ * Loads one household for the household page. Runs under RLS as `userId`,
+ * and also checks membership explicitly: nonmembers get `null` whether or
+ * not the household exists.
+ */
 export function loadHousehold(userId: string, householdId: number) {
-  return db.transaction(
+  return asUser(
+    userId,
     async (tx) => {
       const [household] = await tx
         .select({
@@ -61,6 +71,7 @@ export function loadHousehold(userId: string, householdId: number) {
           id: profilesTable.id,
           name: profilesTable.name,
           role: householdMembersTable.role,
+          isAway: householdMembersTable.isAway,
         })
         .from(householdMembersTable)
         .innerJoin(
@@ -70,6 +81,16 @@ export function loadHousehold(userId: string, householdId: number) {
         .where(eq(householdMembersTable.householdId, householdId))
         .orderBy(asc(profilesTable.name), asc(profilesTable.id));
 
+      const rotations = await tx
+        .select({
+          id: choresTable.id,
+          name: choresTable.name,
+          rotationOrder: choresTable.rotationOrder,
+        })
+        .from(choresTable)
+        .where(eq(choresTable.householdId, householdId))
+        .orderBy(asc(choresTable.name), asc(choresTable.id));
+
       const dueDate = sql<
         string | null
       >`coalesce(${choreAssignmentsTable.dueDate}, ${choresTable.nextDueDate})`;
@@ -78,6 +99,7 @@ export function loadHousehold(userId: string, householdId: number) {
           id: choresTable.id,
           name: choresTable.name,
           assignmentId: choreAssignmentsTable.id,
+          assigneeId: choreAssignmentsTable.assignedTo,
           assignee: profilesTable.name,
           dueDate,
           completed: choreAssignmentsTable.completed,
@@ -107,10 +129,70 @@ export function loadHousehold(userId: string, householdId: number) {
           asc(choreAssignmentsTable.id),
         );
 
-      return { ...household, members, chores };
+      const swaps = await loadHouseholdSwaps(tx, userId, householdId);
+
+      return {
+        ...household,
+        viewerId: userId,
+        members,
+        chores,
+        swaps,
+        rotations,
+      };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+/**
+ * Swap requests in this household that the user is part of, newest first.
+ * RLS only returns swaps where the user is the requester or recipient; the
+ * `where` clause says the same thing explicitly.
+ */
+async function loadHouseholdSwaps(
+  tx: UserTransaction,
+  userId: string,
+  householdId: number,
+) {
+  const offered = alias(choreAssignmentsTable, "offered");
+  const wanted = alias(choreAssignmentsTable, "wanted");
+  const offeredChore = alias(choresTable, "offered_chore");
+  const wantedChore = alias(choresTable, "wanted_chore");
+  const requester = alias(profilesTable, "requester");
+  const recipient = alias(profilesTable, "recipient");
+
+  return tx
+    .select({
+      id: swapRequestsTable.id,
+      status: swapRequestsTable.status,
+      requesterAssignmentId: swapRequestsTable.requesterAssignmentId,
+      recipientAssignmentId: swapRequestsTable.recipientAssignmentId,
+      requesterId: swapRequestsTable.requesterId,
+      recipientId: swapRequestsTable.recipientId,
+      requesterName: requester.name,
+      recipientName: recipient.name,
+      offeredChore: offeredChore.name,
+      offeredDueDate: offered.dueDate,
+      wantedChore: wantedChore.name,
+      wantedDueDate: wanted.dueDate,
+    })
+    .from(swapRequestsTable)
+    .innerJoin(offered, eq(offered.id, swapRequestsTable.requesterAssignmentId))
+    .innerJoin(offeredChore, eq(offeredChore.id, offered.choreId))
+    .innerJoin(wanted, eq(wanted.id, swapRequestsTable.recipientAssignmentId))
+    .innerJoin(wantedChore, eq(wantedChore.id, wanted.choreId))
+    .innerJoin(requester, eq(requester.id, swapRequestsTable.requesterId))
+    .innerJoin(recipient, eq(recipient.id, swapRequestsTable.recipientId))
+    .where(
+      and(
+        eq(offeredChore.householdId, householdId),
+        or(
+          eq(swapRequestsTable.requesterId, userId),
+          eq(swapRequestsTable.recipientId, userId),
+        ),
+      ),
+    )
+    .orderBy(desc(swapRequestsTable.id));
 }
 
 function parseHouseholdName(input: unknown) {
@@ -118,6 +200,12 @@ function parseHouseholdName(input: unknown) {
   return name && name.length <= 100 && !name.includes("\0") ? name : null;
 }
 
+/**
+ * Creates a household with `userId` as its admin. This uses the privileged
+ * `db` connection because the creator is not a member until the membership
+ * row exists, so no RLS policy could allow it. Callers must pass the ID of a
+ * verified signed-in user.
+ */
 export async function createHousehold(userId: string, input: unknown) {
   const name = parseHouseholdName(input);
   if (!name) {
@@ -146,6 +234,13 @@ export async function createHousehold(userId: string, input: unknown) {
   });
 }
 
+/**
+ * Adds `userId` to the household with this invite code. This uses the
+ * privileged `db` connection because looking a household up by invite code
+ * has to work for nonmembers. Access to the household's data comes only from
+ * the membership row this creates, so nothing is visible until it exists.
+ * Callers must pass the ID of a verified signed-in user.
+ */
 export async function joinHousehold(userId: string, input: unknown) {
   const inviteCode =
     typeof input === "string" ? inviteCodeFromInput(input) : "";

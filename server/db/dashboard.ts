@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { db } from "./index";
+import { asUser, db, type UserTransaction } from "./index";
 import { listHouseholds } from "./households";
 import {
   choreAssignmentsTable as assignments,
@@ -20,7 +20,29 @@ import {
  * available as history even after a chore is paused or archived.
  */
 export async function loadDashboard(userId: string) {
-  const memberAssignmentIds = db
+  const householdRows = await listHouseholds(userId);
+  const householdIds = householdRows.map(({ id }) => id);
+
+  // Runs under RLS as the user, in addition to the explicit membership
+  // filters in each query.
+  const [choreRows, swapRows, memberRows] = await asUser(userId, (tx) =>
+    loadDashboardRows(tx, userId, householdIds),
+  );
+
+  return {
+    households: householdRows,
+    chores: choreRows,
+    householdMembers: memberRows,
+    pendingSwaps: swapRows.length,
+  };
+}
+
+async function loadDashboardRows(
+  tx: UserTransaction,
+  userId: string,
+  householdIds: number[],
+) {
+  const memberAssignmentIds = tx
     .select({ id: assignments.id })
     .from(assignments)
     .innerJoin(chores, eq(chores.id, assignments.choreId))
@@ -31,70 +53,64 @@ export async function loadDashboard(userId: string) {
     coalesce(${assignments.dueDate}, ${chores.nextDueDate})
   `;
 
-  const householdRows = await listHouseholds(userId);
-  const householdIds = householdRows.map(({ id }) => id);
-  const [choreRows, swapRows, memberRows] = await Promise.all([
-    db
-      .select({
-        choreId: chores.id,
-        assignmentId: assignments.id,
-        name: chores.name,
-        householdId: households.id,
-        household: households.name,
-        timeZone: households.timeZone,
-        assignedTo: assignments.assignedTo,
-        assignee: profiles.name,
-        dueDate,
-        completed: sql<boolean>`coalesce(${assignments.completed}, false)`,
-        completedAt: assignments.completedAt,
-      })
-      .from(chores)
-      .innerJoin(households, eq(households.id, chores.householdId))
-      .innerJoin(members, eq(members.householdId, households.id))
-      .leftJoin(assignments, eq(assignments.choreId, chores.id))
-      .leftJoin(profiles, eq(profiles.id, assignments.assignedTo))
-      .where(
-        and(
-          eq(members.userId, userId),
-          or(eq(chores.status, "active"), eq(assignments.completed, true)),
-        ),
-      )
-      .orderBy(
-        sql`${dueDate} asc nulls last`,
-        asc(chores.id),
-        asc(assignments.id),
+  // One transaction runs one query at a time, so these run in order.
+  const choreRows = await tx
+    .select({
+      choreId: chores.id,
+      assignmentId: assignments.id,
+      name: chores.name,
+      householdId: households.id,
+      household: households.name,
+      timeZone: households.timeZone,
+      assignedTo: assignments.assignedTo,
+      assignee: profiles.name,
+      dueDate,
+      completed: sql<boolean>`coalesce(${assignments.completed}, false)`,
+      completedAt: assignments.completedAt,
+    })
+    .from(chores)
+    .innerJoin(households, eq(households.id, chores.householdId))
+    .innerJoin(members, eq(members.householdId, households.id))
+    .leftJoin(assignments, eq(assignments.choreId, chores.id))
+    .leftJoin(profiles, eq(profiles.id, assignments.assignedTo))
+    .where(
+      and(
+        eq(members.userId, userId),
+        or(eq(chores.status, "active"), eq(assignments.completed, true)),
       ),
-    db
-      .select({ id: swaps.id })
-      .from(swaps)
-      .where(
-        and(
-          eq(swaps.status, "pending"),
-          inArray(swaps.requesterAssignmentId, memberAssignmentIds),
-          inArray(swaps.recipientAssignmentId, memberAssignmentIds),
-          or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId)),
-        ),
-      ),
-    householdIds.length
-      ? db
-          .select({
-            householdId: members.householdId,
-            userId: members.userId,
-            name: profiles.name,
-          })
-          .from(members)
-          .innerJoin(profiles, eq(profiles.id, members.userId))
-          .where(inArray(members.householdId, householdIds))
-          .orderBy(asc(profiles.name), asc(members.userId))
-      : Promise.resolve([]),
-  ]);
+    )
+    .orderBy(
+      sql`${dueDate} asc nulls last`,
+      asc(chores.id),
+      asc(assignments.id),
+    );
 
-  return {
-    households: householdRows,
-    chores: choreRows,
-    householdMembers: memberRows,
-    pendingSwaps: swapRows.length,
-  };
+  const swapRows = await tx
+    .select({ id: swaps.id })
+    .from(swaps)
+    .where(
+      and(
+        eq(swaps.status, "pending"),
+        inArray(swaps.requesterAssignmentId, memberAssignmentIds),
+        inArray(swaps.recipientAssignmentId, memberAssignmentIds),
+        or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId)),
+      ),
+    );
+
+  const memberRows = householdIds.length
+    ? await tx
+        .select({
+          householdId: members.householdId,
+          userId: members.userId,
+          name: profiles.name,
+        })
+        .from(members)
+        .innerJoin(profiles, eq(profiles.id, members.userId))
+        .where(inArray(members.householdId, householdIds))
+        .orderBy(asc(profiles.name), asc(members.userId))
+    : [];
+
+  return [choreRows, swapRows, memberRows] as const;
 }
 
 /**
@@ -102,22 +118,26 @@ export async function loadDashboard(userId: string) {
  * active and the member still belongs to the household.
  */
 export async function completeAssignment(userId: string, assignmentId: number) {
-  const updated = await db
-    .update(assignments)
-    .set({ completed: true, completedAt: new Date() })
-    .from(chores)
-    .innerJoin(members, eq(members.householdId, chores.householdId))
-    .where(
-      and(
-        eq(assignments.id, assignmentId),
-        eq(assignments.choreId, chores.id),
-        eq(assignments.assignedTo, userId),
-        eq(assignments.completed, false),
-        eq(chores.status, "active"),
-        eq(members.userId, userId),
-      ),
-    )
-    .returning({ id: assignments.id });
+  // Runs under RLS as the user, so the database also refuses assignments
+  // that aren't theirs.
+  const updated = await asUser(userId, (tx) =>
+    tx
+      .update(assignments)
+      .set({ completed: true, completedAt: new Date() })
+      .from(chores)
+      .innerJoin(members, eq(members.householdId, chores.householdId))
+      .where(
+        and(
+          eq(assignments.id, assignmentId),
+          eq(assignments.choreId, chores.id),
+          eq(assignments.assignedTo, userId),
+          eq(assignments.completed, false),
+          eq(chores.status, "active"),
+          eq(members.userId, userId),
+        ),
+      )
+      .returning({ id: assignments.id }),
+  );
 
   return updated.length > 0;
 }

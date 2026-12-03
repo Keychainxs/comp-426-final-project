@@ -7,11 +7,13 @@
  */
 
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
+import { householdsApiRouter } from "./routers/households";
 import { profilesApiRouter } from "./routers/profiles";
 
 /** Primary router for the API server. */
 export const appRouter = createTRPCRouter({
   profiles: profilesApiRouter,
+  households: householdsApiRouter,
 });
 
 export type AppRouter = typeof appRouter;

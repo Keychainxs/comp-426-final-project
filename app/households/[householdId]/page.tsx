@@ -1,4 +1,11 @@
-import { ArrowLeft, House, ListChecks, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  House,
+  ListChecks,
+  MoveHorizontal,
+  Repeat,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
@@ -8,8 +15,11 @@ import { loadPersonalPreferences } from "@/server/personal-preferences";
 import { dateInTimeZone } from "@/utils/household-dates";
 import { formatDueDate } from "@/utils/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
+import { ReassignForm, RotationEditor } from "./admin-controls";
+import { AwayToggle } from "./away-toggle";
 import { HouseholdSettings } from "./household-settings";
 import { RemoveMemberButton } from "./remove-member-button";
+import { RequestSwapForm, SwapRequests } from "./swap-controls";
 
 const panelClass =
   "min-w-0 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6";
@@ -35,6 +45,19 @@ export default async function HouseholdPage({
   const adminCount = household.members.filter(
     ({ role }) => role === "admin",
   ).length;
+  const isAdmin = household.role === "admin";
+
+  // The viewer's own open chores, which they can offer in a swap.
+  const ownAssignments = household.chores.flatMap((c) =>
+    c.assignmentId !== null && c.assigneeId === user.id && !c.completed
+      ? [{ id: c.assignmentId, name: c.name, dueDate: c.dueDate }]
+      : [],
+  );
+  const requested = new Set(
+    household.swaps
+      .filter((s) => s.status === "pending" && s.requesterId === user.id)
+      .map((s) => s.recipientAssignmentId),
+  );
 
   return (
     <main className="chore-dashboard min-h-full rounded-t-[1.75rem] bg-[var(--dashboard-background)] px-4 py-6 text-[color:var(--dashboard-foreground)] sm:px-8 sm:py-10">
@@ -109,9 +132,10 @@ export default async function HouseholdPage({
                 <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
                   {household.chores.map(
                     ({
-                      id,
+                      id: choreId,
                       assignmentId,
                       name,
+                      assigneeId,
                       assignee,
                       dueDate,
                       completed,
@@ -120,7 +144,7 @@ export default async function HouseholdPage({
                       <li
                         key={
                           assignmentId === null
-                            ? `chore-${id}`
+                            ? `chore-${choreId}`
                             : `assignment-${assignmentId}`
                         }
                         className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
@@ -169,6 +193,39 @@ export default async function HouseholdPage({
                         >
                           {completed ? "Complete" : "Incomplete"}
                         </span>
+                        {assignmentId !== null &&
+                          assigneeId !== null &&
+                          assigneeId !== user.id &&
+                          !completed &&
+                          (requested.has(assignmentId) ? (
+                            <p className={`w-full ${mutedClass}`}>
+                              You asked {assignee} to swap this chore.
+                            </p>
+                          ) : (
+                            ownAssignments.length > 0 && (
+                              <div className="w-full">
+                                <RequestSwapForm
+                                  householdId={id}
+                                  wantedAssignmentId={assignmentId}
+                                  wantedChore={name}
+                                  ownAssignments={ownAssignments}
+                                />
+                              </div>
+                            )
+                          ))}
+                        {isAdmin &&
+                          assignmentId !== null &&
+                          assigneeId !== null &&
+                          !completed && (
+                            <div className="w-full">
+                              <ReassignForm
+                                householdId={id}
+                                assignmentId={assignmentId}
+                                currentAssigneeId={assigneeId}
+                                members={household.members}
+                              />
+                            </div>
+                          )}
                       </li>
                     ),
                   )}
@@ -176,7 +233,59 @@ export default async function HouseholdPage({
               )}
             </section>
 
-            <div className="grid min-w-0 gap-4">
+            {isAdmin && (
+              <section
+                aria-labelledby="rotations-title"
+                className={`${panelClass} lg:col-start-1`}
+              >
+                <h2
+                  id="rotations-title"
+                  className="flex items-center gap-2 text-xl font-semibold"
+                >
+                  <Repeat size={20} aria-hidden="true" /> Chore Rotations
+                </h2>
+                <p className={mutedClass}>
+                  Choose who takes turns on each chore, and in what order. Only
+                  admins see this.
+                </p>
+                {household.rotations.length === 0 ? (
+                  <p
+                    className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
+                  >
+                    Add a chore first, then set its rotation here.
+                  </p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
+                    {household.rotations.map((chore) => (
+                      <RotationEditor
+                        key={chore.id}
+                        householdId={id}
+                        choreId={chore.id}
+                        choreName={chore.name}
+                        savedOrder={chore.rotationOrder}
+                        members={household.members}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            <div className="grid min-w-0 gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <section aria-labelledby="swaps-title" className={panelClass}>
+                <h2
+                  id="swaps-title"
+                  className="flex items-center gap-2 text-xl font-semibold"
+                >
+                  <MoveHorizontal size={20} aria-hidden="true" /> Chore Swaps
+                </h2>
+                <SwapRequests
+                  householdId={id}
+                  viewerId={user.id}
+                  swaps={household.swaps}
+                />
+              </section>
+
               <section aria-labelledby="members-title" className={panelClass}>
                 <h2
                   id="members-title"
@@ -185,28 +294,43 @@ export default async function HouseholdPage({
                 >
                   <Users size={20} aria-hidden="true" /> Members
                 </h2>
+                <AwayToggle
+                  householdId={id}
+                  isAway={
+                    household.members.find((m) => m.id === user.id)?.isAway ??
+                    false
+                  }
+                />
                 <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                  {household.members.map(({ id: memberId, name, role }) => (
-                    <li
-                      key={memberId}
-                      className="flex flex-wrap items-baseline justify-between gap-x-3 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium">{name}</p>
-                        <p className={mutedClass}>
-                          {role === "admin" ? "Admin" : "Member"}
-                        </p>
-                      </div>
-                      {household.role === "admin" &&
-                        (memberId !== user.id || adminCount > 1) && (
-                          <RemoveMemberButton
-                            householdId={id}
-                            memberId={memberId}
-                            memberName={name}
-                          />
-                        )}
-                    </li>
-                  ))}
+                  {household.members.map(
+                    ({ id: memberId, name, role, isAway }) => (
+                      <li
+                        key={memberId}
+                        className="flex flex-wrap items-baseline justify-between gap-x-3 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium">
+                            {name}
+                            {memberId === user.id && (
+                              <span className={mutedClass}> (you)</span>
+                            )}
+                          </p>
+                          <p className={mutedClass}>
+                            {role === "admin" ? "Admin" : "Member"}
+                            {isAway && " · Away"}
+                          </p>
+                        </div>
+                        {household.role === "admin" &&
+                          (memberId !== user.id || adminCount > 1) && (
+                            <RemoveMemberButton
+                              householdId={id}
+                              memberId={memberId}
+                              memberName={name}
+                            />
+                          )}
+                      </li>
+                    ),
+                  )}
                 </ul>
               </section>
             </div>

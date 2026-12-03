@@ -1,0 +1,427 @@
+/**
+ * Household operations that need a permission check: away status,
+ * configuring chores and rotations, completing or overriding
+ * assignments, and swap requests.
+ *
+ * Every function runs under RLS as the signed-in user (`asUser`), and also
+ * checks the user's household role in code first. The two layers are
+ * independent: if either one says no, the operation fails.
+ *
+ * A household the user does not belong to is reported as "not found", never
+ * "forbidden", so its ID does not reveal whether it exists.
+ */
+
+import { and, eq, inArray, or } from "drizzle-orm";
+import { z } from "zod";
+import { asUser, type UserTransaction } from "@/server/db";
+import {
+  choreAssignmentsTable as assignments,
+  choresTable as chores,
+  householdMembersTable as members,
+  swapRequestsTable as swaps,
+} from "@/server/db/schema";
+import {
+  AssignmentUpdate,
+  ChoreUpdate,
+  NewSwapRequest,
+  SwapResponse,
+} from "@/server/models/inputs";
+
+export type AccessErrorCode =
+  "NOT_FOUND" | "FORBIDDEN" | "BAD_REQUEST" | "CONFLICT";
+
+export class AccessError extends Error {
+  constructor(
+    readonly code: AccessErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AccessError";
+  }
+}
+
+type Role = "admin" | "member";
+
+/** Runs `fn` under RLS and turns database permission errors into `AccessError`s. */
+async function run<T>(
+  userId: string,
+  fn: (tx: UserTransaction) => Promise<T>,
+): Promise<T> {
+  try {
+    return await asUser(userId, fn);
+  } catch (error) {
+    if (error instanceof AccessError) throw error;
+    const code = postgresErrorCode(error);
+    if (code === "42501") {
+      throw new AccessError("FORBIDDEN", "You can't make this change.");
+    }
+    if (code === "P0001") {
+      throw new AccessError("CONFLICT", postgresErrorMessage(error));
+    }
+    throw error;
+  }
+}
+
+function postgresErrorCode(error: unknown): string | undefined {
+  // Drizzle wraps driver errors; the Postgres error is on `cause`.
+  for (let e = error; e && typeof e === "object"; e = (e as Error).cause) {
+    if ("code" in e && typeof e.code === "string") return e.code;
+  }
+  return undefined;
+}
+
+function postgresErrorMessage(error: unknown): string {
+  let message = "This change conflicts with the current data.";
+  for (let e = error; e && typeof e === "object"; e = (e as Error).cause) {
+    if ("code" in e && e instanceof Error) message = e.message;
+  }
+  return message;
+}
+
+async function roleIn(
+  tx: UserTransaction,
+  userId: string,
+  householdId: number,
+): Promise<Role | null> {
+  const [row] = await tx
+    .select({ role: members.role })
+    .from(members)
+    .where(
+      and(eq(members.householdId, householdId), eq(members.userId, userId)),
+    );
+  return row?.role ?? null;
+}
+
+async function requireRole(
+  tx: UserTransaction,
+  userId: string,
+  householdId: number,
+  needed: Role,
+): Promise<Role> {
+  const role = await roleIn(tx, userId, householdId);
+  if (!role) throw new AccessError("NOT_FOUND", "Household not found.");
+  if (needed === "admin" && role !== "admin") {
+    throw new AccessError(
+      "FORBIDDEN",
+      "Only household admins can make this change.",
+    );
+  }
+  return role;
+}
+
+async function memberIds(tx: UserTransaction, householdId: number) {
+  const rows = await tx
+    .select({ id: members.userId })
+    .from(members)
+    .where(eq(members.householdId, householdId));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function loadAssignment(tx: UserTransaction, assignmentId: number) {
+  const [row] = await tx
+    .select({
+      id: assignments.id,
+      householdId: chores.householdId,
+      assignedTo: assignments.assignedTo,
+      completed: assignments.completed,
+    })
+    .from(assignments)
+    .innerJoin(chores, eq(chores.id, assignments.choreId))
+    .where(eq(assignments.id, assignmentId));
+  return row ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Members
+// ---------------------------------------------------------------------------
+
+/** A member sets their own away status in a household. */
+export function setAway(userId: string, householdId: number, isAway: boolean) {
+  return run(userId, async (tx) => {
+    await requireRole(tx, userId, householdId, "member");
+    await tx
+      .update(members)
+      .set({ isAway })
+      .where(
+        and(eq(members.householdId, householdId), eq(members.userId, userId)),
+      );
+    return { householdId, isAway };
+  });
+}
+
+/**
+ * IDs of members who can get new chores in a household (not away). For the
+ * automatic rotation, which should skip away members.
+ */
+export function availableMemberIds(tx: UserTransaction, householdId: number) {
+  return tx
+    .select({ id: members.userId })
+    .from(members)
+    .where(and(eq(members.householdId, householdId), eq(members.isAway, false)))
+    .then((rows) => rows.map((r) => r.id));
+}
+
+// ---------------------------------------------------------------------------
+// Chores and rotations
+// ---------------------------------------------------------------------------
+
+/** An admin updates a chore, including its rotation order. */
+export function updateChore(
+  userId: string,
+  input: z.infer<typeof ChoreUpdate>,
+) {
+  const { choreId, ...changes } = input;
+  return run(userId, async (tx) => {
+    const [chore] = await tx
+      .select({ householdId: chores.householdId })
+      .from(chores)
+      .where(eq(chores.id, choreId));
+    if (!chore) throw new AccessError("NOT_FOUND", "Chore not found.");
+    await requireRole(tx, userId, chore.householdId, "admin");
+
+    if (changes.rotationOrder) {
+      const ids = await memberIds(tx, chore.householdId);
+      if (changes.rotationOrder.some((id) => !ids.has(id))) {
+        throw new AccessError(
+          "BAD_REQUEST",
+          "Every person in a rotation must be a member of the household.",
+        );
+      }
+      if (
+        new Set(changes.rotationOrder).size !== changes.rotationOrder.length
+      ) {
+        throw new AccessError(
+          "BAD_REQUEST",
+          "Each person can only appear once in a rotation.",
+        );
+      }
+    }
+    if (Object.values(changes).every((v) => v === undefined)) {
+      return { choreId };
+    }
+
+    await tx.update(chores).set(changes).where(eq(chores.id, choreId));
+    return { choreId };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Assignments
+// ---------------------------------------------------------------------------
+
+/**
+ * Members can mark their own assignments complete or not complete. Admins can
+ * also complete anyone's assignment in their household and reassign it to
+ * another member.
+ */
+export function updateAssignment(
+  userId: string,
+  input: z.infer<typeof AssignmentUpdate>,
+) {
+  return run(userId, async (tx) => {
+    const assignment = await loadAssignment(tx, input.assignmentId);
+    if (!assignment) {
+      throw new AccessError("NOT_FOUND", "Assignment not found.");
+    }
+    const role = await requireRole(
+      tx,
+      userId,
+      assignment.householdId,
+      "member",
+    );
+
+    if (input.assignedTo !== undefined) {
+      if (role !== "admin") {
+        throw new AccessError(
+          "FORBIDDEN",
+          "Only household admins can reassign chores.",
+        );
+      }
+      if (assignment.completed) {
+        throw new AccessError(
+          "BAD_REQUEST",
+          "Completed chores can't be reassigned.",
+        );
+      }
+      const ids = await memberIds(tx, assignment.householdId);
+      // null leaves the chore unassigned; anyone else must be a member.
+      if (input.assignedTo !== null && !ids.has(input.assignedTo)) {
+        throw new AccessError(
+          "BAD_REQUEST",
+          "Chores can only be assigned to household members.",
+        );
+      }
+    }
+    if (
+      input.completed !== undefined &&
+      role !== "admin" &&
+      assignment.assignedTo !== userId
+    ) {
+      throw new AccessError(
+        "FORBIDDEN",
+        "You can only complete chores assigned to you.",
+      );
+    }
+
+    await tx
+      .update(assignments)
+      .set({
+        completed: input.completed,
+        completedAt:
+          input.completed === undefined
+            ? undefined
+            : input.completed
+              ? new Date()
+              : null,
+        assignedTo: input.assignedTo,
+      })
+      .where(eq(assignments.id, assignment.id));
+    return { assignmentId: assignment.id };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Swap requests
+// ---------------------------------------------------------------------------
+
+/** Swap requests the user is part of (as requester or recipient). */
+export function listSwapRequests(userId: string) {
+  return run(userId, (tx) =>
+    tx
+      .select()
+      .from(swaps)
+      .where(or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId))),
+  );
+}
+
+/**
+ * A member offers one of their own open assignments in exchange for another
+ * member's open assignment in the same household.
+ */
+export function requestSwap(
+  userId: string,
+  input: z.infer<typeof NewSwapRequest>,
+) {
+  return run(userId, async (tx) => {
+    const found = await tx
+      .select({
+        id: assignments.id,
+        householdId: chores.householdId,
+        assignedTo: assignments.assignedTo,
+        completed: assignments.completed,
+      })
+      .from(assignments)
+      .innerJoin(chores, eq(chores.id, assignments.choreId))
+      .where(
+        inArray(assignments.id, [
+          input.requesterAssignmentId,
+          input.recipientAssignmentId,
+        ]),
+      );
+    const mine = found.find((a) => a.id === input.requesterAssignmentId);
+    const theirs = found.find((a) => a.id === input.recipientAssignmentId);
+    if (!mine || !theirs) {
+      throw new AccessError("NOT_FOUND", "Assignment not found.");
+    }
+    await requireRole(tx, userId, mine.householdId, "member");
+
+    if (mine.assignedTo !== userId) {
+      throw new AccessError(
+        "FORBIDDEN",
+        "You can only offer chores assigned to you.",
+      );
+    }
+    if (theirs.householdId !== mine.householdId) {
+      throw new AccessError(
+        "BAD_REQUEST",
+        "Both chores must be in the same household.",
+      );
+    }
+    if (theirs.assignedTo === null) {
+      throw new AccessError(
+        "BAD_REQUEST",
+        "That chore isn't assigned to anyone yet.",
+      );
+    }
+    if (theirs.assignedTo === userId) {
+      throw new AccessError(
+        "BAD_REQUEST",
+        "Pick a chore assigned to someone else.",
+      );
+    }
+    if (mine.completed || theirs.completed) {
+      throw new AccessError(
+        "BAD_REQUEST",
+        "Completed chores can't be swapped.",
+      );
+    }
+    const [duplicate] = await tx
+      .select({ id: swaps.id })
+      .from(swaps)
+      .where(
+        and(
+          eq(swaps.requesterAssignmentId, mine.id),
+          eq(swaps.recipientAssignmentId, theirs.id),
+          eq(swaps.status, "pending"),
+        ),
+      );
+    if (duplicate) {
+      throw new AccessError(
+        "CONFLICT",
+        "You already asked to swap these chores.",
+      );
+    }
+    if (!(await roleIn(tx, theirs.assignedTo, mine.householdId))) {
+      throw new AccessError(
+        "BAD_REQUEST",
+        "That chore's assignee is no longer in the household.",
+      );
+    }
+
+    const [swap] = await tx
+      .insert(swaps)
+      .values({
+        requesterAssignmentId: mine.id,
+        recipientAssignmentId: theirs.id,
+        requesterId: userId,
+        recipientId: theirs.assignedTo,
+      })
+      .returning({ id: swaps.id });
+    return { swapId: swap.id };
+  });
+}
+
+/**
+ * Only the recipient can accept or decline a pending swap. Accepting it
+ * exchanges the two assignments (done by the `swap_requests_apply` trigger).
+ */
+export function respondToSwap(
+  userId: string,
+  input: z.infer<typeof SwapResponse>,
+) {
+  return run(userId, async (tx) => {
+    const [swap] = await tx
+      .select({ recipientId: swaps.recipientId, status: swaps.status })
+      .from(swaps)
+      .where(eq(swaps.id, input.swapId));
+    if (!swap) throw new AccessError("NOT_FOUND", "Swap request not found.");
+    if (swap.recipientId !== userId) {
+      throw new AccessError(
+        "FORBIDDEN",
+        "Only the recipient can accept or decline a swap.",
+      );
+    }
+    if (swap.status !== "pending") {
+      throw new AccessError(
+        "CONFLICT",
+        "This swap request was already answered.",
+      );
+    }
+
+    await tx
+      .update(swaps)
+      .set({ status: input.status })
+      .where(eq(swaps.id, input.swapId));
+    return { swapId: input.swapId, status: input.status };
+  });
+}

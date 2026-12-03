@@ -59,7 +59,15 @@ Check: `git status` does **not** list `.env`.
 ### 4. Create or update the database schema (ONE person, once, and after each schema change)
 
 ```bash
-npx drizzle-kit push
+npm run db:push
+```
+
+This runs `drizzle-kit push` plus the SQL in `supabase/access/` (the helper functions, column grants and triggers behind Row Level Security). Use it instead of `npx drizzle-kit push` on its own, which would skip those.
+
+Then check access control against the shared database (it creates and deletes its own test data):
+
+```bash
+npm run check:access   # check: ends with "All checks passed"
 ```
 
 For the household departure and reassignment changes, this updates
@@ -68,6 +76,16 @@ key to `ON DELETE SET NULL`. The equivalent SQL is also included in
 `migrations/0001_unassignable_chore_assignments.sql` for manual application.
 
 Check: Supabase dashboard → Table Editor shows a `profiles` table with `id`, `name` and `handle`.
+
+### 4b. Automatic chore assignment
+
+Chores are assigned automatically by `server/db/scheduler.ts`. On Vercel it runs daily through Vercel Cron (`vercel.json`). One person adds a `CRON_SECRET` environment variable (any long random string) in the Vercel project settings; Vercel sends it with each cron request, and the route refuses requests without it.
+
+To run it yourself during development:
+
+```bash
+npm run assign-chores
+```
 
 ### 5. Supabase auth setting (ONE person, once)
 
