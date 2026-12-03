@@ -19,6 +19,9 @@ import {
 } from "./ui/dropdown-menu";
 import { createSupabaseComponentClient } from "@/utils/supabase/clients/component";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import { api } from "@/utils/trpc/api";
 import { APP_NAME } from "@/utils/config";
 
@@ -26,10 +29,23 @@ export default function Header() {
   // Create necessary hooks for clients and providers.
   const supabase = createSupabaseComponentClient();
   const router = useRouter();
-  const apiUtils = api.useUtils();
+  const queryClient = useQueryClient();
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => setUserId(session?.user.id ?? null),
+    );
+
+    return () => subscription.unsubscribe();
+  }, [supabase]);
 
   // Fetch the user profile data so that it can be displayed in the header.
-  const { data } = api.profiles.getAuthedUserProfile.useQuery();
+  const { data } = api.profiles.getAuthedUserProfile.useQuery(undefined, {
+    enabled: Boolean(userId),
+    retry: (failureCount, error) =>
+      error.data?.code !== "UNAUTHORIZED" && failureCount < 3,
+  });
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between gap-2 px-3 pt-3">
@@ -38,7 +54,7 @@ export default function Header() {
         <Box className="h-6 w-6" />
         <p className="text-lg font-bold">{APP_NAME}</p>
       </Link>
-      {data && (
+      {userId && data && (
         <div className="flex items-center gap-3">
           <ModeToggle />
           {/* Dropdown menu for the user, if it exists. */}
@@ -53,13 +69,19 @@ export default function Header() {
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 onClick={async () => {
-                  await supabase.auth.signOut();
-                  // Upon signing out, we need to hard-refresh the user profile
-                  // query so that the header updates to indicate
-                  // that there is no longer a valid user. We can select this
-                  // specific query to refresh in the React Query client by
-                  // supplying the query key.
-                  apiUtils.profiles.getAuthedUserProfile.invalidate();
+                  const { error } = await supabase.auth.signOut();
+                  if (error) {
+                    window.alert(error.message);
+                    return;
+                  }
+                  queryClient.removeQueries({
+                    queryKey: getQueryKey(
+                      api.profiles.getAuthedUserProfile,
+                      undefined,
+                      "query",
+                    ),
+                    exact: true,
+                  });
                   router.push("/login");
                   router.refresh();
                 }}
