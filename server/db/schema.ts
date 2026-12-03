@@ -256,7 +256,7 @@ export const choresTable = pgTable(
       pgPolicy("chores_insert_admins", {
         for: "insert",
         to: authenticatedRole,
-        withCheck: sql`${memberWithValidRotation} and ${t.lastAssignedTo} is null and (cardinality(${t.rotationOrder}) = 0 or ${isAdmin(t.householdId)})`,
+        withCheck: sql`${isAdmin(t.householdId)} and ${validRotation} and ${t.lastAssignedTo} is null`,
       }),
       pgPolicy("chores_update_admins", {
         for: "update",

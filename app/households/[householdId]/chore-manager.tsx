@@ -204,14 +204,16 @@ export function ChoreManager({
 
   return (
     <div aria-busy={pending} className="mt-3 space-y-3">
-      <Button
-        size="sm"
-        disabled={pending || editor === "new"}
-        onClick={() => openEditor("new")}
-      >
-        Add chore
-      </Button>
-      {editor === "new" && (
+      {isAdmin && (
+        <Button
+          size="sm"
+          disabled={pending || editor === "new"}
+          onClick={() => openEditor("new")}
+        >
+          Add chore
+        </Button>
+      )}
+      {isAdmin && editor === "new" && (
         <ChoreForm
           pending={pending}
           onSave={(fields) => mutate("POST", null, fields)}

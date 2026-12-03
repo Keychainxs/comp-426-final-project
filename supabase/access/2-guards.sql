@@ -103,8 +103,7 @@ with check (
 -- Drizzle does not push changed policy expressions. Upgrade the deployed
 -- policies in the same transaction as the column grants and rotation guard.
 alter policy chores_insert_admins on public.chores with check (
-  public.is_household_member(household_id) and last_assigned_to is null
-  and (cardinality(rotation_order) = 0 or public.is_household_admin(household_id))
+  public.is_household_admin(household_id) and last_assigned_to is null
   and rotation_order <@ array(select m.user_id from public.household_members m
                               where m.household_id = chores.household_id)
 );
