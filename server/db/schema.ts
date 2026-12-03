@@ -374,11 +374,11 @@ export const swapRequestsTable = pgTable(
   (t) => {
     const requesterHousehold = sql`public.assignment_household(${t.requesterAssignmentId})`;
     return [
-      // Only the two people in a swap can see it.
+      // Only participants who still belong to the household can see it.
       pgPolicy("swap_requests_select_participants", {
         for: "select",
         to: authenticatedRole,
-        using: sql`${uid} in (${t.requesterId}, ${t.recipientId})`,
+        using: sql`${uid} in (${t.requesterId}, ${t.recipientId}) and ${requesterHousehold} is not null`,
       }),
       // A member can offer one of their own open assignments for another
       // member's open assignment in the same household.
@@ -400,8 +400,8 @@ export const swapRequestsTable = pgTable(
       pgPolicy("swap_requests_respond_recipient", {
         for: "update",
         to: authenticatedRole,
-        using: sql`${t.recipientId} = ${uid} and ${t.status} = 'pending'`,
-        withCheck: sql`${t.recipientId} = ${uid} and ${t.status} in ('accepted', 'declined')`,
+        using: sql`${t.recipientId} = ${uid} and ${t.status} = 'pending' and ${requesterHousehold} is not null`,
+        withCheck: sql`${t.recipientId} = ${uid} and ${t.status} in ('accepted', 'declined') and ${requesterHousehold} is not null`,
       }),
     ];
   },

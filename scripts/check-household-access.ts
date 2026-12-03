@@ -264,6 +264,17 @@ async function main() {
       (tx) => tx`select * from public.chore_assignments where id = ${aMember}`,
     ),
   );
+  for (const who of ["outsider", "otherAdmin", "member", "admin"] as const) {
+    const expected = who === "member" || who === "admin" ? 1 : 0;
+    const result = await as(
+      who,
+      (tx) => tx`select 1 where public.assignment_household(${aMember}) = ${home}`,
+    );
+    check(
+      `assignment lookup returns only a household visible to ${who}`,
+      result.ok && result.count === expected,
+    );
+  }
   blocks(
     "nonmember cannot read housemates' profiles",
     await as(
@@ -675,6 +686,10 @@ async function main() {
     (await loadHousehold(users.member, other)) === null,
   );
   check(
+    "loadHousehold hides a nonexistent household by ID",
+    (await loadHousehold(users.admin, 2_147_483_647)) === null,
+  );
+  check(
     "listHouseholds lists only own households",
     (await listHouseholds(users.member)).length === 1,
   );
@@ -1000,6 +1015,10 @@ async function main() {
   check(
     "a removed member loses access",
     (await loadHousehold(users.member2, home)) === null,
+  );
+  check(
+    "a removed member loses access to their historical swap",
+    !(await listSwapRequests(users.member2)).some((row) => row.id === swap.swapId),
   );
 
   console.log("\n== Create and join flows ==");

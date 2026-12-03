@@ -13,7 +13,14 @@ revoke all on table
   public.chores,
   public.chore_assignments,
   public.swap_requests
-from anon, authenticated;
+from public, anon, authenticated;
+
+alter table public.profiles enable row level security;
+alter table public.households enable row level security;
+alter table public.household_members enable row level security;
+alter table public.chores enable row level security;
+alter table public.chore_assignments enable row level security;
+alter table public.swap_requests enable row level security;
 
 revoke all on all sequences in schema public from anon;
 
@@ -77,6 +84,21 @@ $$;
 drop trigger if exists chores_guard_rotation on public.chores;
 create trigger chores_guard_rotation before update of rotation_order on public.chores
 for each row execute function public.chores_guard_rotation();
+
+alter policy swap_requests_select_participants on public.swap_requests using (
+  (select auth.uid()::text) in (requester_id, recipient_id)
+  and public.assignment_household(requester_assignment_id) is not null
+);
+
+alter policy swap_requests_respond_recipient on public.swap_requests
+using (
+  recipient_id = (select auth.uid()::text) and status = 'pending'
+  and public.assignment_household(requester_assignment_id) is not null
+)
+with check (
+  recipient_id = (select auth.uid()::text) and status in ('accepted', 'declined')
+  and public.assignment_household(requester_assignment_id) is not null
+);
 
 -- Drizzle does not push changed policy expressions. Upgrade the deployed
 -- policies in the same transaction as the column grants and rotation guard.

@@ -56,7 +56,7 @@ begin
 end;
 $$;
 
--- The household that a chore assignment belongs to (through its chore).
+-- The household of an assignment visible to the signed-in user.
 create or replace function public.assignment_household(aid integer)
 returns integer
 language plpgsql stable security definer
@@ -67,7 +67,7 @@ begin
     select c.household_id
     from public.chore_assignments a
     join public.chores c on c.id = a.chore_id
-    where a.id = aid
+    where a.id = aid and public.is_household_member(c.household_id)
   );
 end;
 $$;
