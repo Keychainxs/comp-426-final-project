@@ -54,6 +54,7 @@ function LoginPageContent() {
 
     await apiUtils.invalidate();
     router.push(invite ? householdInvitePath(invite) : "/");
+    router.refresh();
   };
 
   const signInWithGoogle = async () => {

@@ -13,15 +13,20 @@ import Header from "@/components/header";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TRPCReactProvider } from "@/utils/trpc/provider";
 import { APP_NAME } from "@/utils/config";
+import { loadProfileName } from "@/server/db/profiles";
+import { getSignedInUser } from "@/utils/supabase/auth";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
   title: APP_NAME,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const user = await getSignedInUser();
+  const profileName = user ? await loadProfileName(user.id) : null;
+
   return (
     // `suppressHydrationWarning` is required by `next-themes`, which updates
     // the `class` attribute on <html> before React hydrates.
@@ -36,7 +41,7 @@ export default function RootLayout({
           <TRPCReactProvider>
             {/* The header is then shown above all pages. */}
             <div className="flex h-screen flex-col px-4">
-              <Header />
+              <Header signedIn={Boolean(user)} profileName={profileName} />
               <ScrollArea className="flex flex-1 flex-col">
                 {children}
               </ScrollArea>

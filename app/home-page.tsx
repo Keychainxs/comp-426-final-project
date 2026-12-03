@@ -32,7 +32,6 @@ import {
   getAssignmentView,
   type AssignmentView,
 } from "@/utils/assignment-views";
-import { api } from "@/utils/trpc/api";
 
 import type { loadDashboard } from "@/server/db/dashboard";
 import { assignChore, markChoreComplete } from "./dashboard-actions";
@@ -40,6 +39,7 @@ import { HouseholdForm } from "./household-form";
 
 type HomePageProps = Awaited<ReturnType<typeof loadDashboard>> & {
   userId: string;
+  profileName: string | null;
   inviteCode: string;
   preferences: ReturnType<typeof parsePersonalPreferences>;
 };
@@ -50,13 +50,10 @@ export default function HomePage({
   householdMembers,
   pendingSwaps,
   userId,
+  profileName,
   inviteCode,
   preferences,
 }: HomePageProps) {
-  const { data: profile } = api.profiles.getAuthedUserProfile.useQuery(
-    undefined,
-    { retry: false },
-  );
   const [selectedHousehold, setHousehold] = useState(preferences.householdId);
   const [assignmentView, setAssignmentView] = useState<AssignmentView>(
     preferences.choreFilter,
@@ -81,7 +78,7 @@ export default function HomePage({
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
   const [now, setNow] = useState<Date | null>(null);
-  const firstName = profile?.name?.trim().split(/\s+/)[0];
+  const firstName = profileName?.trim().split(/\s+/)[0];
   useEffect(() => {
     const updateNow = () => setNow(new Date());
     updateNow();
