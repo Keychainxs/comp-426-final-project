@@ -270,7 +270,10 @@ function removeMembership(
         );
       if (!memberToRemove) return "forbidden";
 
-      const affectedAssignments = tx
+      // Materialize the affected IDs before clearing assignees. Reusing a
+      // subquery after the update would no longer find these rows because its
+      // assigned_to predicate would no longer match.
+      const affectedAssignments = await tx
         .select({ id: choreAssignmentsTable.id })
         .from(choreAssignmentsTable)
         .innerJoin(
@@ -284,34 +287,37 @@ function removeMembership(
             eq(choreAssignmentsTable.completed, false),
           ),
         );
+      const affectedAssignmentIds = affectedAssignments.map(({ id }) => id);
 
-      // Keep unfinished occurrences and their due dates, but make them
-      // available for reassignment. Completed history is deliberately intact.
-      await tx
-        .update(choreAssignmentsTable)
-        .set({ assignedTo: null })
-        .where(inArray(choreAssignmentsTable.id, affectedAssignments));
+      if (affectedAssignmentIds.length > 0) {
+        // Keep unfinished occurrences and their due dates, but make them
+        // available for reassignment. Completed history is deliberately intact.
+        await tx
+          .update(choreAssignmentsTable)
+          .set({ assignedTo: null })
+          .where(inArray(choreAssignmentsTable.id, affectedAssignmentIds));
 
-      // A swap cannot remain actionable after either offered assignment has
-      // become unassigned.
-      await tx
-        .update(swapRequestsTable)
-        .set({ status: "declined" })
-        .where(
-          and(
-            eq(swapRequestsTable.status, "pending"),
-            or(
-              inArray(
-                swapRequestsTable.requesterAssignmentId,
-                affectedAssignments,
-              ),
-              inArray(
-                swapRequestsTable.recipientAssignmentId,
-                affectedAssignments,
+        // A swap cannot remain actionable after either offered assignment has
+        // become unassigned. Use the captured IDs, not the changed assignment rows.
+        await tx
+          .update(swapRequestsTable)
+          .set({ status: "declined" })
+          .where(
+            and(
+              eq(swapRequestsTable.status, "pending"),
+              or(
+                inArray(
+                  swapRequestsTable.requesterAssignmentId,
+                  affectedAssignmentIds,
+                ),
+                inArray(
+                  swapRequestsTable.recipientAssignmentId,
+                  affectedAssignmentIds,
+                ),
               ),
             ),
-          ),
-        );
+          );
+      }
 
       // Rotation order is stored per chore. Remove only this household's
       // departing member, and clear lastAssignedTo if it points to them.

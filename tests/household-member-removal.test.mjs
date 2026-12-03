@@ -36,6 +36,7 @@ function stubTransaction(
     householdExists ? [[householdId]] : [],
     admins.map((id) => [id]),
     membershipExists ? [[removedMember ?? memberId]] : [],
+    [[101], [102]],
     [],
     [],
     [],
@@ -95,8 +96,8 @@ test("allows an admin to remove themselves when another admin remains", async (t
     await removeHouseholdMember(adminId, householdId, adminId),
     "removed",
   );
-  assert.match(queries[7].sql, /^delete from "household_members"/i);
-  assert.deepEqual(queries[7].params, [householdId, adminId]);
+  assert.match(queries[8].sql, /^delete from "household_members"/i);
+  assert.deepEqual(queries[8].params, [householdId, adminId]);
 });
 
 test("locks the household before checking admins and scopes deletion to the requested membership", async (t) => {
@@ -107,7 +108,7 @@ test("locks the household before checking admins and scopes deletion to the requ
     "removed",
   );
   assert.equal(begin.mock.callCount(), 1);
-  assert.equal(queries.length, 8);
+  assert.equal(queries.length, 9);
   assert.match(
     queries[0].sql,
     /^set transaction isolation level read committed$/i,
@@ -121,18 +122,45 @@ test("locks the household before checking admins and scopes deletion to the requ
   assert.deepEqual(queries[2].params, [householdId, "admin"]);
   assert.match(queries[3].sql, /^select .*from "household_members"/i);
   assert.deepEqual(queries[3].params, [householdId, memberId]);
-  assert.match(queries[4].sql, /^update "chore_assignments"/i);
-  assert.match(queries[4].sql, /"assigned_to" = \$1/i);
-  assert.match(queries[5].sql, /^update "swap_requests"/i);
-  assert.match(queries[5].sql, /"status" = \$1/i);
-  assert.match(queries[6].sql, /^update "chores"/i);
-  assert.match(queries[6].sql, /array_remove/i);
-  assert.match(queries[6].sql, /cardinality/i);
+  assert.match(queries[4].sql, /^select .*from "chore_assignments"/i);
+  assert.deepEqual(queries[4].params, [householdId, memberId, false]);
+  assert.match(queries[5].sql, /^update "chore_assignments"/i);
+  assert.match(queries[5].sql, /"assigned_to" = \$1/i);
+  assert.deepEqual(queries[5].params, [null, 101, 102]);
+  assert.match(queries[6].sql, /^update "swap_requests"/i);
+  assert.match(queries[6].sql, /"status" = \$1/i);
+  assert.ok(queries[6].params.includes(101));
+  assert.ok(queries[6].params.includes(102));
+  assert.match(queries[7].sql, /^update "chores"/i);
+  assert.match(queries[7].sql, /array_remove/i);
+  assert.match(queries[7].sql, /cardinality/i);
   assert.match(
-    queries[7].sql,
+    queries[8].sql,
     /^delete from "household_members" where .*"household_id" = \$1\)? and .*"user_id" = \$2/i,
   );
-  assert.deepEqual(queries[7].params, [householdId, memberId]);
+  assert.deepEqual(queries[8].params, [householdId, memberId]);
+});
+
+test("declines pending swaps using assignment IDs captured before unassigning", async (t) => {
+  const { queries } = stubTransaction(t);
+
+  assert.equal(
+    await removeHouseholdMember(adminId, householdId, memberId),
+    "removed",
+  );
+
+  // The IDs are selected while assigned_to still matches the departing member.
+  assert.match(queries[4].sql, /^select .*from "chore_assignments"/i);
+  assert.deepEqual(queries[4].params, [householdId, memberId, false]);
+
+  // The assignments are unassigned first, then the captured IDs are used to
+  // close any pending swaps that reference either affected assignment.
+  assert.match(queries[5].sql, /^update "chore_assignments"/i);
+  assert.deepEqual(queries[5].params, [null, 101, 102]);
+  assert.match(queries[6].sql, /^update "swap_requests"/i);
+  assert.ok(queries[6].params.includes(101));
+  assert.ok(queries[6].params.includes(102));
+  assert.doesNotMatch(queries[6].sql, /select .*from "chore_assignments"/i);
 });
 
 test("renaming rejects invalid names before opening a transaction", async (t) => {
@@ -269,8 +297,8 @@ test("members can leave by deleting only their own membership", async (t) => {
 
   assert.equal(await leaveHousehold(memberId, householdId), "removed");
   assert.match(queries[1].sql, /for no key update$/i);
-  assert.match(queries[7].sql, /^delete from "household_members".*returning/i);
-  assert.deepEqual(queries[7].params, [householdId, memberId]);
+  assert.match(queries[8].sql, /^delete from "household_members".*returning/i);
+  assert.deepEqual(queries[8].params, [householdId, memberId]);
 });
 
 test("the sole admin cannot leave from household settings", async (t) => {
@@ -287,7 +315,7 @@ test("an admin can leave when another admin remains", async (t) => {
   });
 
   assert.equal(await leaveHousehold(adminId, householdId), "removed");
-  assert.deepEqual(queries[7].params, [householdId, adminId]);
+  assert.deepEqual(queries[8].params, [householdId, adminId]);
 });
 
 test("leaving fails if no membership belongs to the caller", async (t) => {
@@ -393,6 +421,11 @@ function simulateMembershipTransactions(t) {
                 .filter(([, role]) => role === "admin")
                 .map(([id]) => [id]);
             }
+            if (
+              sql.startsWith("select") &&
+              sql.includes('from "chore_assignments"')
+            )
+              return [[101]];
             if (sql.startsWith("select") && params.length === 2) {
               assert.deepEqual(params, [householdId, params[1]]);
               return roster.has(params[1]) ? [[params[1]]] : [];
