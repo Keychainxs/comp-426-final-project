@@ -19,7 +19,7 @@ else process.env.DATABASE_URL = previousUrl;
 
 test("invalid chore bodies fail before writing", async (t) => {
   t.mock.method(allowed, "withHouseholdAccess", (_user, run) => run({}));
-  t.mock.method(allowed, "requireRole", async () => "member");
+  t.mock.method(allowed, "requireRole", async () => "admin");
   t.mock.method(allowed, "requireChoreRole", async () => 42);
   const fields = { name: "Sweep", description: "" };
   for (const input of [
@@ -36,7 +36,7 @@ test("invalid chore bodies fail before writing", async (t) => {
     { ...fields, rotationOrder: [] },
     { ...fields, householdId: 2 },
   ]) {
-    await assert.rejects(operations.createChore("member", 42, input), {
+    await assert.rejects(operations.createChore("admin", 42, input), {
       code: "BAD_REQUEST",
     });
     await assert.rejects(operations.updateChore("member", 1, input), {
@@ -76,11 +76,11 @@ test("create uses schema defaults and updates send only supplied fields", async 
   const membership = t.mock.method(
     allowed,
     "requireRole",
-    async () => "member",
+    async () => "admin",
   );
   const storedRole = t.mock.method(allowed, "requireChoreRole", async () => 42);
   assert.deepEqual(
-    await operations.createChore("member", 42, {
+    await operations.createChore("admin", 42, {
       name: " Sweep ",
       description: "",
     }),
@@ -94,9 +94,9 @@ test("create uses schema defaults and updates send only supplied fields", async 
     pointValue: 1,
   });
   assert.deepEqual(membership.mock.calls[0].arguments.slice(1), [
-    "member",
+    "admin",
     42,
-    "member",
+    "admin",
   ]);
   await operations.updateChore("member", 17, { nextDueDate: null });
   assert.deepEqual(writes[1], { nextDueDate: null });
@@ -114,8 +114,13 @@ test(
     skip:
       !testUrl && "Set CHORE_TEST_DATABASE_URL to an initialized test database",
   },
-  async () => {
-    const { createChore, updateChore, deleteChore } = operations;
+  async (t) => {
+    const { updateChore, deleteChore } = operations;
+    const auth = load("../utils/supabase/auth.ts");
+    const { POST } = load("../app/api/households/[householdId]/chores/route.ts");
+    const { DELETE } = load("../app/api/chores/[choreId]/route.ts");
+    let actor = null;
+    t.mock.method(auth, "getSignedInUser", async () => actor && { id: actor });
     const { loadHousehold } = load("../server/db/households.ts");
     const [member, admin, outsider, otherAdmin] = Array.from(
       { length: 4 },
@@ -136,11 +141,37 @@ test(
         description: "Kitchen",
         nextDueDate: "2031-01-01",
       };
-      const { id } = await createChore(member, home.id, fields);
+      const create = (householdId = home.id) =>
+        POST(new Request("http://localhost", {
+          method: "POST",
+          body: JSON.stringify(fields),
+        }), { params: Promise.resolve({ householdId: String(householdId) }) });
+      const remove = (choreId) =>
+        DELETE(new Request("http://localhost", { method: "DELETE" }), {
+          params: Promise.resolve({ choreId: String(choreId) }),
+        });
+
+      assert.equal((await create()).status, 401);
+      actor = admin;
+      const response = await create();
+      assert.equal(response.status, 201);
+      const { id } = await response.json();
+      actor = null;
+      assert.equal((await remove(id)).status, 401);
+      actor = member;
+      assert.equal((await create()).status, 403);
+      assert.equal((await remove(id)).status, 403);
       const list = async () =>
         (await loadHousehold(member, home.id)).choreDefinitions;
       assert.equal((await list())[0].name, "Sweep");
-      await sql`insert into chore_assignments (chore_id,due_date) values (${id},'2031-01-01'),(${id},'2031-01-08')`;
+      const [assignment] = await sql`insert into chore_assignments (chore_id,assigned_to,due_date)
+        values (${id},${member},'2031-01-01'),(${id},null,'2031-01-08') returning id`;
+      await allowed.updateAssignment(member, {
+        assignmentId: assignment.id,
+        completed: true,
+      });
+      const [completed] = await sql`select completed from chore_assignments where id = ${assignment.id}`;
+      assert.equal(completed.completed, true);
       await updateChore(member, id, {
         name: "Mop",
         pointValue: 4,
@@ -166,15 +197,23 @@ test(
       await assert.rejects(deleteChore(member, id), { code: "FORBIDDEN" });
       for (const userId of [outsider, otherAdmin]) {
         assert.equal(await loadHousehold(userId, home.id), null);
-        await assert.rejects(createChore(userId, home.id, fields), {
-          code: "NOT_FOUND",
+        actor = userId;
+        const hiddenHousehold = await create();
+        assert.equal(hiddenHousehold.status, 404);
+        assert.deepEqual(await hiddenHousehold.json(), {
+          error: "Household not found.",
         });
         await assert.rejects(updateChore(userId, id, { status: "active" }), {
           code: "NOT_FOUND",
         });
-        await assert.rejects(deleteChore(userId, id), { code: "NOT_FOUND" });
+        const hiddenChore = await remove(id);
+        assert.equal(hiddenChore.status, 404);
+        assert.deepEqual(await hiddenChore.json(), { error: "Chore not found." });
       }
-      await deleteChore(admin, id);
+      actor = admin;
+      const deleted = await remove(id);
+      assert.equal(deleted.status, 200);
+      assert.deepEqual(await deleted.json(), { id });
       assert.deepEqual(await list(), []);
       await assert.rejects(updateChore(member, id, { status: "active" }), {
         code: "NOT_FOUND",

@@ -69,7 +69,7 @@ test("members see chore details and the available actions for each status", () =
     "Archive",
   ])
     assert.ok(active.includes(label));
-  assert.doesNotMatch(active, />Delete<|>Resume</);
+  assert.doesNotMatch(active, />Add chore<|>Delete<|>Resume</);
   const paused = renderList("paused", false);
   assert.match(paused, />Paused</);
   assert.match(paused, />Resume</);
@@ -77,5 +77,7 @@ test("members see chore details and the available actions for each status", () =
   const archived = renderList("archived", false);
   assert.match(archived, />Archived</);
   assert.doesNotMatch(archived, />Pause<|>Resume<|>Archive<|>Delete</);
-  assert.match(renderList("archived", true), />Delete</);
+  const admin = renderList("archived", true);
+  assert.match(admin, />Add chore</);
+  assert.match(admin, />Delete</);
 });

@@ -430,8 +430,8 @@ async function main() {
         tx`update public.chores set rotation_order = ${[users.member]} where id = ${homeChore}`,
     ),
   );
-  allows(
-    "member can create a chore",
+  blocks(
+    "member cannot create a chore",
     await as(
       "member",
       (tx) =>
@@ -442,10 +442,10 @@ async function main() {
     tx`update public.chores set name = 'Edited', status = 'paused' where id = ${homeChore}`));
   blocks("member cannot delete a chore", await as("member", (tx) =>
     tx`delete from public.chores where id = ${homeChore}`));
-  blocks("member cannot set an initial rotation", await as("member", (tx) =>
+  blocks("admin cannot set a rotation with a nonmember", await as("admin", (tx) =>
     tx`insert into public.chores (household_id, name, description, rotation_order)
-       values (${home}, 'x', '', ${[users.member]})`));
-  blocks("member cannot choose a chore ID", await as("member", (tx) =>
+       values (${home}, 'x', '', ${[users.outsider]})`));
+  blocks("admin cannot choose a chore ID", await as("admin", (tx) =>
     tx`insert into public.chores (id, household_id, name, description) values (-1, ${home}, 'x', '')`));
   blocks("member cannot change the scheduling cursor", await as("member", (tx) =>
     tx`update public.chores set last_assigned_to = ${users.member} where id = ${homeChore}`));

@@ -43,7 +43,7 @@ export function createChore(
   input: unknown,
 ) {
   return withHouseholdAccess(userId, async (tx) => {
-    await requireRole(tx, userId, householdId, "member");
+    await requireRole(tx, userId, householdId, "admin");
     const values = validate(createInput, input);
     const [created] = await tx
       .insert(
