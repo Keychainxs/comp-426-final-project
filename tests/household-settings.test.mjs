@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { createJiti } from "jiti";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,6 +12,10 @@ const load = createJiti(import.meta.url, {
 const { HouseholdSettings } = load(
   "../app/households/[householdId]/household-settings.tsx",
 );
+
+const { HouseholdForm } = load("../app/household-form.tsx");
+const { dialogActions, dialogBody, dialogHeader, dialogInput, dialogPanel, dialogTitle } =
+  load("../components/ui/dialog-styles.ts");
 
 const members = [
   { id: "admin", name: "Alex", role: "admin" },
@@ -63,4 +68,56 @@ test("admins see promotion and demotion actions while the sole admin is protecte
   });
   assert.match(multipleAdmins, /aria-label="Make Alex Member"/);
   assert.match(multipleAdmins, /aria-label="Make Casey Member"/);
+});
+
+test("settings uses the shared dialog layout and keeps destructive actions distinct", () => {
+  const html = renderSettings({
+    isAdmin: true,
+    roster: [...members, { id: "other-admin", name: "Casey", role: "admin" }],
+  });
+
+  assert.ok(html.includes(`class="${dialogPanel}"`));
+  assert.ok(html.includes(`class="${dialogHeader}"`));
+  assert.ok(html.includes(`class="${dialogTitle}">Household Settings</h2>`));
+  assert.ok(html.includes(`class="${dialogActions}"`));
+
+  assert.match(
+    html,
+    /<button[^>]*class="[^"]*bg-\[#d8fc43\][^"]*"[^>]*>Save Name<\/button>/,
+  );
+  for (const label of ["Leave Household", "Delete Household"]) {
+    const button = html.match(new RegExp(`<button[^>]*>${label}</button>`));
+    assert.ok(button, `${label} button should be present`);
+    assert.match(button[0], /\bbg-destructive\b/);
+    assert.match(button[0], /\bmin-h-11\b/);
+  }
+});
+
+test("create and join render the shared form styles with their own labels", () => {
+  for (const [mode, label, action] of [
+    ["create", "Household Name", "Create Household"],
+    ["join", "Invite Link or Code", "Join Household"],
+  ]) {
+    const html = renderToStaticMarkup(
+      createElement(
+        AppRouterContext.Provider,
+        { value: { refresh() {} } },
+        createElement(HouseholdForm, {
+          mode,
+          inviteCode: "sample-invite",
+          onSuccess() {},
+        }),
+      ),
+    );
+
+    assert.ok(html.includes(`class="grid gap-3 ${dialogBody}"`));
+    for (const className of dialogInput.split(" ")) {
+      assert.ok(html.match(/<input[^>]*>/)?.[0].includes(className));
+    }
+    assert.ok(html.includes(`for="household-input">${label}</label>`));
+    const button = html.match(/<button[^>]*>[^<]*<\/button>/)?.[0];
+    assert.ok(button);
+    assert.match(button, /\bbg-\[#d8fc43\]/);
+    assert.ok(button.endsWith(`>${action}</button>`));
+  }
 });
