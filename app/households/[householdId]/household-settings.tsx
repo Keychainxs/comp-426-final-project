@@ -244,7 +244,11 @@ export function HouseholdSettings({
               {isAdmin && inviteCode !== null && (
                 <section>
                   <h3 className="font-semibold">Invites</h3>
-                  <HouseholdInvite key={inviteCode} code={inviteCode} />
+                  <HouseholdInvite
+                    key={inviteCode}
+                    code={inviteCode}
+                    buttonClassName={dialogButton}
+                  />
                   <Button
                     className={`mt-3 ${dialogButton}`}
                     type="button"
