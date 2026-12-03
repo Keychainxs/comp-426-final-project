@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Access-Control-Allow-Methods",
-            value: "GET, POST, PUT, DELETE, OPTIONS", // Specify allowed methods
+            value: "GET, POST, PUT, PATCH, DELETE, OPTIONS", // Specify allowed methods
           },
           {
             key: "Access-Control-Allow-Headers",

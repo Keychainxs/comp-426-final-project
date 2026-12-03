@@ -17,6 +17,7 @@ import { formatDueDate } from "@/utils/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
 import { ReassignForm, RotationEditor } from "./admin-controls";
 import { AwayToggle } from "./away-toggle";
+import { ChoreManager } from "./chore-manager";
 import { HouseholdSettings } from "./household-settings";
 import { RemoveMemberButton } from "./remove-member-button";
 import { RequestSwapForm, SwapRequests } from "./swap-controls";
@@ -46,6 +47,10 @@ export default async function HouseholdPage({
     ({ role }) => role === "admin",
   ).length;
   const isAdmin = household.role === "admin";
+
+  const assignments = household.chores.filter(
+    (chore) => chore.assignmentId !== null,
+  );
 
   // The viewer's own open chores, which they can offer in a swap.
   const ownAssignments = household.chores.flatMap((c) =>
@@ -122,17 +127,19 @@ export default async function HouseholdPage({
               >
                 <ListChecks size={20} aria-hidden="true" /> Chores
               </h2>
-              {household.chores.length === 0 ? (
-                <p
-                  className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
-                >
-                  No Chores in This Household Yet.
-                </p>
-              ) : (
+              <ChoreManager
+                householdId={id}
+                chores={household.choreDefinitions}
+                isAdmin={isAdmin}
+                dateFormat={dateFormat}
+              />
+              {assignments.length > 0 && (
+                <h3 className="mt-6 text-lg font-semibold">Assignments</h3>
+              )}
+              {assignments.length > 0 && (
                 <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                  {household.chores.map(
+                  {assignments.map(
                     ({
-                      id: choreId,
                       assignmentId,
                       name,
                       assigneeId,
@@ -142,11 +149,7 @@ export default async function HouseholdPage({
                       completedAt,
                     }) => (
                       <li
-                        key={
-                          assignmentId === null
-                            ? `chore-${choreId}`
-                            : `assignment-${assignmentId}`
-                        }
+                        key={assignmentId}
                         className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
                       >
                         <div>
@@ -248,7 +251,7 @@ export default async function HouseholdPage({
                   Choose who takes turns on each chore, and in what order. Only
                   admins see this.
                 </p>
-                {household.rotations.length === 0 ? (
+                {household.choreDefinitions.length === 0 ? (
                   <p
                     className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
                   >
@@ -256,7 +259,7 @@ export default async function HouseholdPage({
                   </p>
                 ) : (
                   <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                    {household.rotations.map((chore) => (
+                    {household.choreDefinitions.map((chore) => (
                       <RotationEditor
                         key={chore.id}
                         householdId={id}

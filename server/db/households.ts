@@ -81,10 +81,15 @@ export function loadHousehold(userId: string, householdId: number) {
         .where(eq(householdMembersTable.householdId, householdId))
         .orderBy(asc(profilesTable.name), asc(profilesTable.id));
 
-      const rotations = await tx
+      const choreDefinitions = await tx
         .select({
           id: choresTable.id,
           name: choresTable.name,
+          description: choresTable.description,
+          recurrence: choresTable.recurrence,
+          nextDueDate: choresTable.nextDueDate,
+          pointValue: choresTable.pointValue,
+          status: choresTable.status,
           rotationOrder: choresTable.rotationOrder,
         })
         .from(choresTable)
@@ -137,7 +142,7 @@ export function loadHousehold(userId: string, householdId: number) {
         members,
         chores,
         swaps,
-        rotations,
+        choreDefinitions,
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

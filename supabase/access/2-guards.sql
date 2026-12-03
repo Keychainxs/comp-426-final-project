@@ -34,9 +34,14 @@ grant update (is_away) on public.household_members to authenticated;
 -- Admins remove members.
 grant delete on public.household_members to authenticated;
 
--- Admins configure chores and assignments. Members complete their own
--- assignments (`chore_assignments_guard` limits them to `completed`).
-grant insert, update, delete on public.chores to authenticated;
+-- Chore identity, household and scheduler state are immutable for API users.
+grant insert (household_id, name, description, recurrence, next_due_date, point_value, status, rotation_order)
+  on public.chores to authenticated;
+grant delete on public.chores to authenticated;
+grant update (name, description, recurrence, next_due_date, point_value, status, rotation_order)
+  on public.chores to authenticated;
+
+-- Admins configure assignments. Members can complete their own.
 grant insert, update, delete on public.chore_assignments to authenticated;
 
 -- Members request swaps (the insert policy requires status = 'pending').
@@ -51,6 +56,43 @@ grant usage on sequence
   public.chore_assignments_id_seq,
   public.swap_requests_id_seq
 to authenticated;
+
+-- RLS checks household access. Only an admin can change a stored rotation.
+create or replace function public.chores_guard_rotation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user = 'authenticated'
+    and new.rotation_order is distinct from old.rotation_order
+    and not public.is_household_admin(old.household_id)
+  then
+    raise exception 'Only household admins can change a rotation.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists chores_guard_rotation on public.chores;
+create trigger chores_guard_rotation before update of rotation_order on public.chores
+for each row execute function public.chores_guard_rotation();
+
+-- Drizzle does not push changed policy expressions. Upgrade the deployed
+-- policies in the same transaction as the column grants and rotation guard.
+alter policy chores_insert_admins on public.chores with check (
+  public.is_household_member(household_id) and last_assigned_to is null
+  and (cardinality(rotation_order) = 0 or public.is_household_admin(household_id))
+  and rotation_order <@ array(select m.user_id from public.household_members m
+                              where m.household_id = chores.household_id)
+);
+alter policy chores_update_admins on public.chores
+  using (public.is_household_member(household_id))
+  with check (
+    public.is_household_member(household_id)
+    and rotation_order <@ array(select m.user_id from public.household_members m
+                                where m.household_id = chores.household_id)
+  );
 
 -- Non-admins may only flip `completed` on an assignment. Admins can also
 -- reassign or reschedule. Only checked for the API roles: trusted server code

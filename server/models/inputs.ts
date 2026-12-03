@@ -29,7 +29,10 @@ export const NewUser = z.object({ name: z.string(), handle: z.string() });
 // ---------------------------------------------------------------------------
 
 /** A calendar date as a string in the form "YYYY-MM-DD" (e.g. "2026-12-01"). */
-const DateString = z.string().date();
+const DateString = z
+  .string()
+  .date()
+  .refine((date) => !date.startsWith("0000"), "Enter a valid calendar date.");
 
 /**
  * How often a chore repeats.
@@ -78,10 +81,23 @@ export const AvailabilityUpdate = HouseholdIdentity.extend({
 /** Defines the schema for a chore identity. */
 export const ChoreIdentity = z.object({ choreId: z.number().int() });
 
+const validText = (value: string) => !value.includes("\0");
+const choreName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .refine(validText, "Enter a valid chore name.");
+const choreDescription = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(validText, "Enter a valid description.");
+
 /** Defines the schema for creating a new chore in a household. */
 export const NewChore = HouseholdIdentity.extend({
-  name: z.string().trim().min(1).max(100),
-  description: z.string().trim().max(500),
+  name: choreName,
+  description: choreDescription,
   pointValue: z.number().int().min(1).max(10).default(1),
   recurrence: ChoreRecurrence.default("weekly"),
   nextDueDate: DateString.nullish(),
@@ -94,8 +110,8 @@ export const NewChore = HouseholdIdentity.extend({
  * field that is left out stays unchanged.
  */
 export const ChoreUpdate = ChoreIdentity.extend({
-  name: z.string().trim().min(1).max(100).optional(),
-  description: z.string().trim().max(500).optional(),
+  name: choreName.optional(),
+  description: choreDescription.optional(),
   pointValue: z.number().int().min(1).max(10).optional(),
   recurrence: ChoreRecurrence.optional(),
   nextDueDate: DateString.nullable().optional(),
