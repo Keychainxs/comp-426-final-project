@@ -92,7 +92,8 @@ function dashboardFixture() {
   const { loadDashboard, completeAssignment } = loadModule(
     "server/db/dashboard.ts",
     {
-      "./index": { db },
+      // asUser runs the callback in a transaction; the fake db stands in for it.
+      "./index": { db, asUser: (_userId, callback) => callback(db) },
       "./households": { listHouseholds: async () => [] },
       "./schema": schema,
     },
@@ -152,7 +153,10 @@ function householdFixture() {
       }),
   };
   const { loadHousehold } = loadModule("server/db/households.ts", {
-    "@/server/db": { db },
+    "@/server/db": {
+      db,
+      asUser: (_userId, callback) => db.transaction(callback),
+    },
     "@/server/db/schema": schema,
     "@/utils/household-invites": { inviteCodeFromInput: (value) => value },
   });
