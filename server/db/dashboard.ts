@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "./index";
 import { listHouseholds } from "./households";
 import {
@@ -31,8 +31,9 @@ export async function loadDashboard(userId: string) {
     coalesce(${assignments.dueDate}, ${chores.nextDueDate})
   `;
 
-  const [householdRows, choreRows, swapRows] = await Promise.all([
-    listHouseholds(userId),
+  const householdRows = await listHouseholds(userId);
+  const householdIds = householdRows.map(({ id }) => id);
+  const [choreRows, swapRows, memberRows] = await Promise.all([
     db
       .select({
         choreId: chores.id,
@@ -74,11 +75,24 @@ export async function loadDashboard(userId: string) {
           or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId)),
         ),
       ),
+    householdIds.length
+      ? db
+          .select({
+            householdId: members.householdId,
+            userId: members.userId,
+            name: profiles.name,
+          })
+          .from(members)
+          .innerJoin(profiles, eq(profiles.id, members.userId))
+          .where(inArray(members.householdId, householdIds))
+          .orderBy(asc(profiles.name), asc(members.userId))
+      : Promise.resolve([]),
   ]);
 
   return {
     households: householdRows,
     chores: choreRows,
+    householdMembers: memberRows,
     pendingSwaps: swapRows.length,
   };
 }
@@ -106,4 +120,67 @@ export async function completeAssignment(userId: string, assignmentId: number) {
     .returning({ id: assignments.id });
 
   return updated.length > 0;
+}
+
+/**
+ * Assign an unassigned open occurrence to a current member of its household.
+ * This intentionally does not change the chore's recurring rotation.
+ */
+export async function reassignOpenAssignment(
+  callerId: string,
+  assignmentId: number,
+  assigneeId: string,
+) {
+  return db.transaction(async (tx) => {
+    const [assignment] = await tx
+      .select({ householdId: chores.householdId })
+      .from(assignments)
+      .innerJoin(chores, eq(chores.id, assignments.choreId))
+      .where(eq(assignments.id, assignmentId));
+
+    if (!assignment) return false;
+
+    // Match the household-first lock order used by member removal. This
+    // prevents a departure from racing with an assignment to that member.
+    const [household] = await tx
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, assignment.householdId))
+      .for("update");
+    if (!household) return false;
+
+    const eligibleMembers = await tx
+      .select({ userId: members.userId })
+      .from(members)
+      .where(
+        and(
+          eq(members.householdId, assignment.householdId),
+          inArray(members.userId, [callerId, assigneeId]),
+        ),
+      );
+    if (
+      !eligibleMembers.some(({ userId }) => userId === callerId) ||
+      !eligibleMembers.some(({ userId }) => userId === assigneeId)
+    ) {
+      return false;
+    }
+
+    const updated = await tx
+      .update(assignments)
+      .set({ assignedTo: assigneeId })
+      .from(chores)
+      .where(
+        and(
+          eq(assignments.id, assignmentId),
+          eq(assignments.choreId, chores.id),
+          isNull(assignments.assignedTo),
+          eq(assignments.completed, false),
+          eq(chores.householdId, assignment.householdId),
+          eq(chores.status, "active"),
+        ),
+      )
+      .returning({ id: assignments.id });
+
+    return updated.length > 0;
+  });
 }
