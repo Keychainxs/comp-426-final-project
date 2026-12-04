@@ -107,6 +107,44 @@ test("create uses schema defaults and updates send only supplied fields", async 
   ]);
 });
 
+test("the reassignment form receives an error if the open row is no longer writable", async (t) => {
+  const auth = load("../utils/supabase/auth.ts");
+  const { reassignChore } = load(
+    "../app/households/[householdId]/admin-actions.ts",
+  );
+  t.mock.method(auth, "requireUser", async () => ({ id: "admin" }));
+  const responses = [
+    [],
+    [], // transaction-local claims and role
+    [[17, 42, "A", false]],
+    [["admin"]],
+    [[42]],
+    [["B"]],
+  ];
+  let update;
+  t.mock.method(sql, "begin", (run) =>
+    run({
+      unsafe(query, params) {
+        if (query.startsWith('update "chore_assignments"')) {
+          update = { query, params };
+          return { values: async () => [] };
+        }
+        const result = Promise.resolve(responses.shift());
+        return Object.assign(result, { values: () => result });
+      },
+    }),
+  );
+  assert.deepEqual(await reassignChore(42, 17, "B"), {
+    ok: false,
+    message: "This assignment changed. Refresh and try again.",
+  });
+  assert.match(
+    update.query,
+    /where .*"id" = \$2.*"completed" = \$3.*returning/i,
+  );
+  assert.deepEqual(update.params, ["B", 17, false]);
+});
+
 // Opt in with a disposable database initialized with the project's schema and access SQL.
 test(
   "PostgreSQL enforces household chore permissions throughout the lifecycle",
@@ -213,6 +251,82 @@ test(
       const [reassigned] = await sql`select assigned_to, completed from chore_assignments where id = ${open.id}`;
       assert.deepEqual({ ...historical }, { assigned_to: member, completed: true });
       assert.deepEqual({ ...reassigned }, { assigned_to: admin, completed: false });
+
+      await t.test(
+        "an override moves only the selected cycle between dashboards",
+        async () => {
+          const { loadDashboard } = load("../server/db/dashboard.ts");
+          const { runChoreScheduler } = load("../server/db/scheduler.ts");
+          const secondMember = randomUUID();
+          users.push(secondMember);
+          await sql`insert into profiles values (${secondMember}, 'Second member', ${secondMember})`;
+          await sql`insert into household_members (household_id, user_id, role)
+          values (${home.id}, ${secondMember}, 'member')`;
+          const { id: choreId } = await operations.createChore(admin, home.id, {
+            name: "Weekly bins",
+            description: "",
+            recurrence: "weekly",
+            nextDueDate: "2031-01-08",
+          });
+          await allowed.updateChore(admin, {
+            choreId,
+            rotationOrder: [member, secondMember],
+          });
+          const schedule = (today) =>
+            runChoreScheduler({ today, choreIds: [choreId] });
+          await schedule("2031-01-01");
+          const active = async (viewer) =>
+            (await loadDashboard(viewer)).chores
+              .filter((row) => row.choreId === choreId && !row.completed)
+              .map((row) => row.assignmentId);
+          const [assignmentId] = await active(member);
+          assert.ok(assignmentId);
+          const assign = (actor, assignedTo) =>
+            allowed.updateAssignment(actor, { assignmentId, assignedTo });
+          for (const target of [secondMember, secondMember, member]) {
+            await assign(admin, target);
+            assert.deepEqual(await active(target), [assignmentId]);
+            assert.deepEqual(
+              await active(target === member ? secondMember : member),
+              [],
+            );
+          }
+          await assert.rejects(assign(member, secondMember), {
+            code: "FORBIDDEN",
+          });
+          await assert.rejects(assign(otherAdmin, secondMember), {
+            code: "NOT_FOUND",
+          });
+          await assert.rejects(assign(admin, outsider), {
+            code: "BAD_REQUEST",
+          });
+          await assign(admin, secondMember);
+          await allowed.updateAssignment(secondMember, {
+            assignmentId,
+            completed: true,
+          });
+          await assert.rejects(assign(admin, member), { code: "BAD_REQUEST" });
+          const next = await schedule("2031-01-08");
+          assert.deepEqual(next.assigned, [
+            { choreId, assignedTo: secondMember, dueDate: "2031-01-15" },
+          ]);
+          const rows =
+            await sql`select id, assigned_to, completed, cycle_date::text as cycle
+          from chore_assignments where chore_id = ${choreId} order by cycle_date`;
+          assert.equal(rows.length, 2);
+          assert.deepEqual(
+            { ...rows[0] },
+            {
+              id: assignmentId,
+              assigned_to: secondMember,
+              completed: true,
+              cycle: "2031-01-08",
+            },
+          );
+          assert.deepEqual(await active(secondMember), [rows[1].id]);
+          await deleteChore(admin, choreId);
+        },
+      );
 
       for (const status of ["paused", "active", "archived"]) {
         assert.equal((await editChore(id, { status })).status, 200);

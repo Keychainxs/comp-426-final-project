@@ -106,8 +106,16 @@ test("only admins can assign an open chore or edit its rotation from the chore r
   assert.match(admin, />Assign</);
   assert.match(admin, />Set rotation</);
   const assigned = renderList("active", true, { ...assignment, assigneeId: "mila" });
-  assert.doesNotMatch(assigned, />Assign<|>Reassign</);
-  assert.doesNotMatch(renderList("active", true, { ...assignment, completed: true }), />Assign</);
+  assert.match(assigned, />Reassign</);
+  for (const [status, isAdmin, completed] of [
+    ["active", false, false],
+    ["paused", true, false],
+    ["archived", true, false],
+    ["active", true, true],
+  ]) {
+    const html = renderList(status, isAdmin, { ...assignment, assigneeId: "mila", completed });
+    assert.doesNotMatch(html, />Assign<|>Reassign</);
+  }
 });
 
 test("an overdue assignment stays visible on the chore row even if a newer cycle exists", () => {

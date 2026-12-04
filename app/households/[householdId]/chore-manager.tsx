@@ -436,7 +436,6 @@ export function ChoreManager({
                 <div className="space-y-2">
                   {chore.status === "active" &&
                     chore.latestAssignment &&
-                    chore.latestAssignment.assigneeId === null &&
                     !chore.latestAssignment.completed && (
                       <ReassignForm
                         key={`${chore.latestAssignment.id}-${chore.latestAssignment.assigneeId}`}

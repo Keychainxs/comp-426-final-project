@@ -48,6 +48,13 @@ test(
         )
       `;
       await fixture`insert into households values (42), (99)`;
+      // A departure checks open assignments and removes the member from rotations.
+      await fixture`create table chores (
+        id integer primary key, household_id integer, rotation_order text[], last_assigned_to text
+      )`;
+      await fixture`create table chore_assignments (
+        id integer primary key, chore_id integer, assigned_to text, completed boolean
+      )`;
       await fixture`insert into household_members values (99, 'alex', 'admin')`;
 
       process.env.DATABASE_URL = url.href;
