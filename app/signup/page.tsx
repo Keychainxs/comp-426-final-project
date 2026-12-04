@@ -9,15 +9,20 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  AuthField,
+  AuthLayout,
+  authInput,
+  authLink,
+  authPrimaryButton,
+} from "@/components/auth-layout";
 import { createSupabaseComponentClient } from "@/utils/supabase/clients/component";
 import { api } from "@/utils/trpc/api";
-import { AtSign, Box } from "lucide-react";
+import { ArrowRight, AtSign, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { householdInvitePath } from "@/utils/household-invites";
-import { APP_NAME } from "@/utils/config";
 
 export default function SignUpPage() {
   return (
@@ -75,75 +80,66 @@ function SignUpPageContent() {
   };
 
   return (
-    <div className="bg-background flex min-h-[calc(100svh-164px)] flex-col items-center justify-center gap-6 p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col items-center gap-2">
-              <a
-                href="#"
-                className="flex flex-col items-center gap-2 font-medium"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-md">
-                  <Box className="size-6" />
-                </div>
-              </a>
-              <h1 className="text-xl font-bold">Welcome to {APP_NAME}!</h1>
-              <div className="text-center text-sm">
-                Already Have an Account?{" "}
-                <Link href={`/login${inviteQuery}`} className="underline underline-offset-4">
-                  Log In Here!
-                </Link>
-              </div>
-            </div>
-            <div className="flex flex-col gap-6">
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="m@example.com"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="name">Name</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Sample Name"
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="email">Handle</Label>
-                <div className="relative">
-                  <AtSign className="absolute top-2.5 left-2 h-4 w-4" />
-                  <Input
-                    className="pl-8"
-                    value={handle}
-                    onChange={(e) => setHandle(e.target.value)}
-                    placeholder="ramses"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="email">Password</Label>
-                <Input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-              <Button className="w-full" onClick={signUp}>
-                Sign Up
-              </Button>
-            </div>
-          </div>
-        </div>
+    <AuthLayout
+      badge="Get Started"
+      title="Your Home, Organized."
+      subtitle="Create Households, Split Chores, and Keep Everyone on Schedule."
+      heading="Create Your Account."
+      switchLink={
+        <>
+          Already Have an Account?{" "}
+          <Link href={`/login${inviteQuery}`} className={authLink}>
+            Log In Here!
+          </Link>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <AuthField htmlFor="email" label="Email" icon={Mail}>
+          <Input
+            id="email"
+            className={authInput}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="m@example.com"
+            required
+          />
+        </AuthField>
+        <AuthField htmlFor="name" label="Name" icon={User}>
+          <Input
+            id="name"
+            className={authInput}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Sample Name"
+            required
+          />
+        </AuthField>
+        <AuthField htmlFor="handle" label="Handle" icon={AtSign}>
+          <Input
+            id="handle"
+            className={authInput}
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            placeholder="ramses"
+            required
+          />
+        </AuthField>
+        <AuthField htmlFor="password" label="Password" icon={Lock}>
+          <Input
+            id="password"
+            className={authInput}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </AuthField>
+        <Button className={authPrimaryButton} onClick={signUp}>
+          Sign Up
+          <ArrowRight aria-hidden="true" className="transition-transform motion-safe:group-hover:translate-x-0.5" />
+        </Button>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

@@ -7,7 +7,7 @@
 
 "use client";
 
-import { Box, LogOut } from "lucide-react";
+import { House, LogOut } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
@@ -34,7 +34,7 @@ export default function Header({
     <header className="flex h-16 shrink-0 items-center justify-between gap-2 px-3 pt-3">
       {/* Link on the top left. */}
       <Link href="/" className="flex items-center gap-3">
-        <Box className="h-6 w-6" />
+        <House className="h-6 w-6" aria-hidden="true" />
         <p className="text-lg font-bold">{APP_NAME}</p>
       </Link>
       {signedIn && (
