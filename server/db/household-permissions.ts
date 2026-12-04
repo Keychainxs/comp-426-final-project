@@ -18,6 +18,7 @@ import {
   choreAssignmentsTable as assignments,
   choresTable as chores,
   householdMembersTable as members,
+  householdsTable as households,
   swapRequestsTable as swaps,
 } from "@/server/db/schema";
 import {
@@ -282,6 +283,15 @@ export function updateAssignment(
           "Completed chores can't be reassigned.",
         );
       }
+      // Departures and role changes lock this row before changing the roster.
+      const [household] = await tx
+        .select({ id: households.id })
+        .from(households)
+        .where(eq(households.id, assignment.householdId))
+        .for("share");
+      if (!household) {
+        throw new AccessError("FORBIDDEN", "You can't reassign this chore.");
+      }
       const ids = await memberIds(tx, assignment.householdId);
       // null leaves the chore unassigned; anyone else must be a member.
       if (input.assignedTo !== null && !ids.has(input.assignedTo)) {
@@ -302,7 +312,7 @@ export function updateAssignment(
       );
     }
 
-    await tx
+    const [updated] = await tx
       .update(assignments)
       .set({
         completed: input.completed,
@@ -314,8 +324,22 @@ export function updateAssignment(
               : null,
         assignedTo: input.assignedTo,
       })
-      .where(eq(assignments.id, assignment.id));
-    return { assignmentId: assignment.id };
+      .where(
+        and(
+          eq(assignments.id, assignment.id),
+          input.assignedTo !== undefined
+            ? eq(assignments.completed, false)
+            : undefined,
+        ),
+      )
+      .returning({ assignmentId: assignments.id });
+    if (!updated) {
+      throw new AccessError(
+        "CONFLICT",
+        "This assignment changed. Refresh and try again.",
+      );
+    }
+    return updated;
   });
 }
 

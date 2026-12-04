@@ -307,7 +307,7 @@ export default function HomePage({
           <div className="mt-6 grid items-start gap-5 lg:[container-type:size] lg:min-h-0 lg:flex-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <section
               aria-labelledby="chores-title"
-              className={`rounded-2xl border p-4 sm:p-6 lg:flex lg:max-h-[100cqh] lg:flex-col ${dashboardCardColors}`}
+              className={`rounded-2xl border p-4 sm:p-6 lg:flex lg:max-h-[max(100cqh,24rem)] lg:flex-col ${dashboardCardColors}`}
             >
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <h2

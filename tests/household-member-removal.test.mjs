@@ -417,7 +417,7 @@ function simulateMembershipTransactions(t) {
               unlock,
               "Membership operations must acquire the household lock first",
             );
-            if (sql.startsWith("select") && params[1] === "admin") {
+            if (sql.startsWith("select") && sql.includes('"household_members"."role" =')) {
               assert.deepEqual(params, [householdId, "admin"]);
               return [...roster]
                 .filter(([, role]) => role === "admin")
