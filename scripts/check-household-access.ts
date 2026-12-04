@@ -449,7 +449,11 @@ async function main() {
         tx`insert into public.chores (household_id, name, description) values (${home}, 'x', '')`,
     ),
   );
-  allows("member can edit and pause a chore", await as("member", (tx) =>
+  blocks("member cannot edit a chore", await as("member", (tx) =>
+    tx`update public.chores set name = 'Edited' where id = ${homeChore}`));
+  blocks("member cannot pause or archive a chore", await as("member", (tx) =>
+    tx`update public.chores set status = 'archived' where id = ${homeChore}`));
+  allows("admin can edit and pause a chore", await as("admin", (tx) =>
     tx`update public.chores set name = 'Edited', status = 'paused' where id = ${homeChore}`));
   blocks("member cannot delete a chore", await as("member", (tx) =>
     tx`delete from public.chores where id = ${homeChore}`));
@@ -853,6 +857,14 @@ async function main() {
       (s) => s.id === swap.swapId,
     ) === false,
   );
+  check(
+    "only the recipient dashboard lists the incoming swap",
+    (await loadDashboard(users.member2)).incomingSwaps.some(
+      (s) => s.id === swap.swapId && s.householdId === home && s.offeredChore === "Dishes",
+    ) &&
+      !(await loadDashboard(users.member)).incomingSwaps.some((s) => s.id === swap.swapId) &&
+      !(await loadDashboard(users.admin)).incomingSwaps.some((s) => s.id === swap.swapId),
+  );
   blocks(
     "Data API: admin cannot read the swap",
     await as(
@@ -896,6 +908,11 @@ async function main() {
     respondToSwap(users.member2, { swapId: swap.swapId, status: "accepted" }),
   );
 
+  check(
+    "answered requests disappear from the recipient dashboard",
+    !(await loadDashboard(users.member2)).incomingSwaps.some((s) => s.id === swap.swapId),
+  );
+
   const after = await db
     .select({
       id: choreAssignmentsTable.id,
@@ -908,6 +925,17 @@ async function main() {
     "accepting exchanged the two assignments",
     owner(aMember) === users.member2 && owner(aMember2) === users.member,
   );
+  const [senderDashboard, recipientDashboard] = await Promise.all([
+    loadDashboard(users.member),
+    loadDashboard(users.member2),
+  ]);
+  check(
+    "both dashboards show their new assignment after acceptance",
+    senderDashboard.chores.some(({ assignmentId }) => assignmentId === aMember2) &&
+      !senderDashboard.chores.some(({ assignmentId }) => assignmentId === aMember) &&
+      recipientDashboard.chores.some(({ assignmentId }) => assignmentId === aMember) &&
+      !recipientDashboard.chores.some(({ assignmentId }) => assignmentId === aMember2),
+  );
   const stale = (await listSwapRequests(users.member2)).find(
     (s) => s.id === ofMember.swapId,
   );
@@ -919,6 +947,25 @@ async function main() {
     "an answered swap can't be answered again",
     respondToSwap(users.member2, { swapId: swap.swapId, status: "declined" }),
     "CONFLICT",
+  );
+
+  const declined = await requestSwap(users.member2, {
+    requesterAssignmentId: aMember,
+    recipientAssignmentId: aMember2,
+  });
+  await succeeds(
+    "respondToSwap lets the recipient decline",
+    respondToSwap(users.member, { swapId: declined.swapId, status: "declined" }),
+  );
+  const afterDecline = await db
+    .select({ id: choreAssignmentsTable.id, to: choreAssignmentsTable.assignedTo })
+    .from(choreAssignmentsTable)
+    .where(inArray(choreAssignmentsTable.id, [aMember, aMember2]));
+  check(
+    "declining leaves both owners in place and clears the incoming request",
+    afterDecline.length === 2 &&
+      afterDecline.every(({ id, to }) => to === owner(id)) &&
+      !(await loadDashboard(users.member)).incomingSwaps.some((s) => s.id === declined.swapId),
   );
 
   console.log("\n== Server: admin ==");
@@ -1231,6 +1278,18 @@ async function checkScheduler(home: number) {
     (await loadDashboard(users.member)).chores.some(
       (c) => c.name === "rls-check scheduled" && c.dueDate === "2030-03-12",
     ),
+  );
+
+  const [memberDashboard, adminDashboard] = await Promise.all([
+    loadDashboard(users.member),
+    loadDashboard(users.admin),
+  ]);
+  check(
+    "household members only see their own assignments on the dashboard",
+    memberDashboard.chores.length > 0 &&
+      adminDashboard.chores.length > 0 &&
+      memberDashboard.chores.every((chore) => chore.assignedTo === users.member) &&
+      adminDashboard.chores.every((chore) => chore.assignedTo === users.admin),
   );
 
   // Monthly dates

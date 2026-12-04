@@ -9,7 +9,6 @@
 
 import { Box, LogOut } from "lucide-react";
 import Link from "next/link";
-import { ModeToggle } from "./ui/mode-toggle";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -40,7 +39,6 @@ export default function Header({
       </Link>
       {signedIn && (
         <div className="flex items-center gap-3">
-          <ModeToggle />
           {/* Dropdown menu for the user, if it exists. */}
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="Account">

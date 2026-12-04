@@ -22,7 +22,7 @@ type SettingsAction = (
 ) => Promise<SettingsResult>;
 
 const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
+  "h-9 w-full rounded-md border border-input bg-white px-3 text-sm dark:bg-background";
 
 function SettingsForm({
   action,
@@ -67,6 +67,7 @@ export function ProfileForm({
       <div className="space-y-1">
         <Label htmlFor="profile-name">Display Name</Label>
         <Input
+          className="bg-white dark:bg-transparent"
           id="profile-name"
           name="name"
           autoComplete="name"
@@ -78,6 +79,7 @@ export function ProfileForm({
       <div className="space-y-1">
         <Label htmlFor="profile-handle">Handle</Label>
         <Input
+          className="bg-white dark:bg-transparent"
           id="profile-handle"
           name="handle"
           autoComplete="nickname"
@@ -158,6 +160,7 @@ export function PasswordForm() {
       <div className="space-y-1">
         <Label htmlFor="current-password">Current Password</Label>
         <Input
+          className="bg-white dark:bg-transparent"
           id="current-password"
           name="currentPassword"
           type="password"
@@ -168,6 +171,7 @@ export function PasswordForm() {
       <div className="space-y-1">
         <Label htmlFor="new-password">New Password</Label>
         <Input
+          className="bg-white dark:bg-transparent"
           id="new-password"
           name="newPassword"
           type="password"
@@ -179,6 +183,7 @@ export function PasswordForm() {
       <div className="space-y-1">
         <Label htmlFor="confirm-password">Confirm New Password</Label>
         <Input
+          className="bg-white dark:bg-transparent"
           id="confirm-password"
           name="confirmPassword"
           type="password"

@@ -1,116 +1,73 @@
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { asUser, db, type UserTransaction } from "./index";
-import { listHouseholds } from "./households";
+import { listHouseholds, loadHouseholdSwaps } from "./households";
 import {
   choreAssignmentsTable as assignments,
   choresTable as chores,
   householdMembersTable as members,
   householdsTable as households,
   profilesTable as profiles,
-  swapRequestsTable as swaps,
 } from "./schema";
 
 /**
- * Load chores visible to this user across all households they currently
- * belong to. The left join keeps chores with no assignment visible as
- * "Unassigned". Each assignment remains a separate row, so recurring chores
- * can have overdue, upcoming, and completed occurrences at the same time.
- *
+ * Load assignments for the signed-in user in their current households.
  * Only active chores contribute open work. Completed assignments remain
  * available as history even after a chore is paused or archived.
  */
 export async function loadDashboard(userId: string) {
   const householdRows = await listHouseholds(userId);
-  const householdIds = householdRows.map(({ id }) => id);
-
-  // Runs under RLS as the user, in addition to the explicit membership
-  // filters in each query.
-  const [choreRows, swapRows, memberRows] = await asUser(userId, (tx) =>
-    loadDashboardRows(tx, userId, householdIds),
+  const [choreRows, swapRows] = await asUser(userId, (tx) =>
+    loadDashboardRows(tx, userId),
   );
 
   return {
     households: householdRows,
     chores: choreRows,
-    householdMembers: memberRows,
     pendingSwaps: swapRows.length,
+    incomingSwaps: swapRows.filter(({ recipientId }) => recipientId === userId),
   };
 }
 
-async function loadDashboardRows(
-  tx: UserTransaction,
-  userId: string,
-  householdIds: number[],
-) {
-  const memberAssignmentIds = tx
-    .select({ id: assignments.id })
-    .from(assignments)
-    .innerJoin(chores, eq(chores.id, assignments.choreId))
-    .innerJoin(members, eq(members.householdId, chores.householdId))
-    .where(eq(members.userId, userId));
-
-  const dueDate = sql<string | null>`
-    coalesce(${assignments.dueDate}, ${chores.nextDueDate})
-  `;
-
+async function loadDashboardRows(tx: UserTransaction, userId: string) {
   // One transaction runs one query at a time, so these run in order.
   const choreRows = await tx
     .select({
       choreId: chores.id,
       assignmentId: assignments.id,
       name: chores.name,
+      recurrence: chores.recurrence,
+      nextDueDate: chores.nextDueDate,
+      status: chores.status,
       householdId: households.id,
       household: households.name,
       timeZone: households.timeZone,
       assignedTo: assignments.assignedTo,
       assignee: profiles.name,
-      dueDate,
-      completed: sql<boolean>`coalesce(${assignments.completed}, false)`,
+      dueDate: assignments.dueDate,
+      completed: assignments.completed,
       completedAt: assignments.completedAt,
     })
     .from(chores)
     .innerJoin(households, eq(households.id, chores.householdId))
     .innerJoin(members, eq(members.householdId, households.id))
-    .leftJoin(assignments, eq(assignments.choreId, chores.id))
+    .innerJoin(assignments, eq(assignments.choreId, chores.id))
     .leftJoin(profiles, eq(profiles.id, assignments.assignedTo))
     .where(
       and(
         eq(members.userId, userId),
+        eq(assignments.assignedTo, userId),
         or(eq(chores.status, "active"), eq(assignments.completed, true)),
       ),
     )
     .orderBy(
-      sql`${dueDate} asc nulls last`,
+      asc(assignments.dueDate),
       asc(chores.id),
       asc(assignments.id),
     );
 
-  const swapRows = await tx
-    .select({ id: swaps.id })
-    .from(swaps)
-    .where(
-      and(
-        eq(swaps.status, "pending"),
-        inArray(swaps.requesterAssignmentId, memberAssignmentIds),
-        inArray(swaps.recipientAssignmentId, memberAssignmentIds),
-        or(eq(swaps.requesterId, userId), eq(swaps.recipientId, userId)),
-      ),
-    );
+  const swapRows = await loadHouseholdSwaps(tx, userId, { pendingOnly: true });
 
-  const memberRows = householdIds.length
-    ? await tx
-        .select({
-          householdId: members.householdId,
-          userId: members.userId,
-          name: profiles.name,
-        })
-        .from(members)
-        .innerJoin(profiles, eq(profiles.id, members.userId))
-        .where(inArray(members.householdId, householdIds))
-        .orderBy(asc(profiles.name), asc(members.userId))
-    : [];
-
-  return [choreRows, swapRows, memberRows] as const;
+  return [choreRows, swapRows] as const;
 }
 
 /**

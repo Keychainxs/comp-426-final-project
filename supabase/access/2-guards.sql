@@ -108,9 +108,9 @@ alter policy chores_insert_admins on public.chores with check (
                               where m.household_id = chores.household_id)
 );
 alter policy chores_update_admins on public.chores
-  using (public.is_household_member(household_id))
+  using (public.is_household_admin(household_id))
   with check (
-    public.is_household_member(household_id)
+    public.is_household_admin(household_id)
     and rotation_order <@ array(select m.user_id from public.household_members m
                                 where m.household_id = chores.household_id)
   );

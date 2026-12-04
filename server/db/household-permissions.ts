@@ -206,6 +206,34 @@ export function updateChore(
           "Each person can only appear once in a rotation.",
         );
       }
+
+      const [current] = await tx
+        .select({ rotationOrder: chores.rotationOrder })
+        .from(chores)
+        .where(eq(chores.id, choreId))
+        .for("no key update");
+      if (!current) throw new AccessError("NOT_FOUND", "Chore not found.");
+
+      const newRotation = changes.rotationOrder;
+      const removed = current.rotationOrder.filter(
+        (id) => !newRotation.includes(id),
+      );
+      if (removed.length > 0 && newRotation.length > 0) {
+        const eligible = new Set(await availableMemberIds(tx, householdId));
+        const replacement = newRotation.find((id) => eligible.has(id));
+        if (replacement) {
+          await tx
+            .update(assignments)
+            .set({ assignedTo: replacement })
+            .where(
+              and(
+                eq(assignments.choreId, choreId),
+                eq(assignments.completed, false),
+                inArray(assignments.assignedTo, removed),
+              ),
+            );
+        }
+      }
     }
     if (Object.values(changes).every((v) => v === undefined)) {
       return { choreId };
@@ -429,10 +457,14 @@ export function respondToSwap(
       );
     }
 
-    await tx
+    const [updated] = await tx
       .update(swaps)
       .set({ status: input.status })
-      .where(eq(swaps.id, input.swapId));
+      .where(and(eq(swaps.id, input.swapId), eq(swaps.status, "pending")))
+      .returning({ id: swaps.id });
+    if (!updated) {
+      throw new AccessError("CONFLICT", "This swap request is no longer pending.");
+    }
     return { swapId: input.swapId, status: input.status };
   });
 }

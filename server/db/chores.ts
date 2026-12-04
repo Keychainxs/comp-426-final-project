@@ -63,7 +63,7 @@ export function createChore(
 
 export function updateChore(userId: string, choreId: number, input: unknown) {
   return withHouseholdAccess(userId, async (tx) => {
-    await requireChoreRole(tx, userId, choreId, "member");
+    await requireChoreRole(tx, userId, choreId, "admin");
     const changes = validate(updateInput, input);
     const [updated] = await tx
       .update(chores)

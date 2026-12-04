@@ -6,6 +6,7 @@ import {
   updateAssignment,
   updateChore,
 } from "@/server/db/household-permissions";
+import { runChoreScheduler } from "@/server/db/scheduler";
 import { requireUser } from "@/utils/supabase/auth";
 
 export type AdminActionResult = { ok: boolean; message: string };
@@ -41,7 +42,18 @@ export async function saveRotation(
   } catch (error) {
     return failure(error);
   }
-  revalidatePath(`/households/${householdId}`);
+  try {
+    await runChoreScheduler({ choreIds: [choreId] });
+  } catch (error) {
+    console.error("Could not schedule chore after saving rotation", error);
+    return {
+      ok: true,
+      message: "Rotation saved. Assignment will be retried by the scheduler.",
+    };
+  } finally {
+    revalidatePath(`/households/${householdId}`);
+    revalidatePath("/");
+  }
   return { ok: true, message: "Rotation saved." };
 }
 

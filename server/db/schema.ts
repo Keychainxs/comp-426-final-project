@@ -240,7 +240,6 @@ export const choresTable = pgTable(
   },
   (t) => {
     const validRotation = sql`${t.rotationOrder} <@ array(select m.user_id from public.household_members m where m.household_id = ${t.householdId})`;
-    const memberWithValidRotation = sql`${isMember(t.householdId)} and ${validRotation}`;
     return [
       check(
         "chores_rotation_order_no_duplicates",
@@ -261,8 +260,8 @@ export const choresTable = pgTable(
       pgPolicy("chores_update_admins", {
         for: "update",
         to: authenticatedRole,
-        using: isMember(t.householdId),
-        withCheck: memberWithValidRotation,
+        using: isAdmin(t.householdId),
+        withCheck: sql`${isAdmin(t.householdId)} and ${validRotation}`,
       }),
       pgPolicy("chores_delete_admins", {
         for: "delete",

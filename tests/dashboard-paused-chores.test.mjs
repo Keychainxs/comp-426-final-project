@@ -94,7 +94,7 @@ function dashboardFixture() {
     {
       // asUser runs the callback in a transaction; the fake db stands in for it.
       "./index": { db, asUser: (_userId, callback) => callback(db) },
-      "./households": { listHouseholds: async () => [] },
+      "./households": { listHouseholds: async () => [], loadHouseholdSwaps: async () => [] },
       "./schema": schema,
     },
   );
@@ -164,15 +164,16 @@ function householdFixture() {
   return { loadHousehold, captured, dialect };
 }
 
-test("dashboard open work includes only active chores but retains completed history", async () => {
+test("dashboard includes only the viewer’s assignments and retains their completed history", async () => {
   const { loadDashboard, captured, dialect } = dashboardFixture();
 
   await loadDashboard("member-1");
 
   const query = dialect.sqlToQuery(captured.dashboardCondition);
-  assert.deepEqual(query.params, ["member-1", "active", true]);
-  assert.match(query.sql, /"chores"\."status" = \$2/);
-  assert.match(query.sql, /"chore_assignments"\."completed" = \$3/);
+  assert.deepEqual(query.params, ["member-1", "member-1", "active", true]);
+  assert.match(query.sql, /"chore_assignments"\."assigned_to" = \$2/);
+  assert.match(query.sql, /"chores"\."status" = \$3/);
+  assert.match(query.sql, /"chore_assignments"\."completed" = \$4/);
 });
 
 test("completing an assignment requires its chore to be active", async () => {

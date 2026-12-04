@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { answerChoreSwap, requestChoreSwap } from "./swap-actions";
@@ -36,11 +37,13 @@ export function RequestSwapForm({
   householdId,
   wantedAssignmentId,
   wantedChore,
+  wantedDueDate,
   ownAssignments,
 }: {
   householdId: number;
   wantedAssignmentId: number;
   wantedChore: string;
+  wantedDueDate: string | null;
   ownAssignments: OwnAssignment[];
 }) {
   const [open, setOpen] = useState(false);
@@ -80,7 +83,7 @@ export function RequestSwapForm({
       }}
     >
       <label htmlFor={selectId} className={`${mutedClass} w-full`}>
-        Offer one of your chores for {wantedChore}:
+        Offer one of your chores for {wantedChore} ({formatDue(wantedDueDate)}):
       </label>
       <select
         id={selectId}
@@ -129,15 +132,14 @@ export function SwapRequests({
   const outgoing = swaps.filter(
     (s) => s.status === "pending" && s.requesterId === viewerId,
   );
-  const answered = swaps.filter((s) => s.status !== "pending").slice(0, 5);
 
-  if (swaps.length === 0) {
+  if (incoming.length === 0 && outgoing.length === 0) {
     return (
       <p
         className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
       >
-        No swap requests yet. Use “Request swap” on a housemate’s chore to trade
-        one of yours.
+        No pending swap requests. Use “Request swap” on a housemate’s chore to
+        trade one of yours.
       </p>
     );
   }
@@ -164,25 +166,6 @@ export function SwapRequests({
           ))}
         </SwapGroup>
       )}
-      {answered.length > 0 && (
-        <SwapGroup title="Recent">
-          {answered.map((s) => {
-            const mine = s.requesterId === viewerId;
-            const other = mine ? s.recipientName : s.requesterName;
-            return (
-              <li key={s.id} className="py-3">
-                <p>
-                  {s.offeredChore} ↔ {s.wantedChore}
-                </p>
-                <p className={mutedClass}>
-                  {s.status === "accepted" ? "Accepted" : "Declined"}
-                  {mine ? ` by ${other}` : ` (from ${other})`}
-                </p>
-              </li>
-            );
-          })}
-        </SwapGroup>
-      )}
     </div>
   );
 }
@@ -202,13 +185,14 @@ function SwapGroup({
   );
 }
 
-function IncomingSwap({
+export function IncomingSwap({
   householdId,
   swap,
 }: {
   householdId: number;
   swap: SwapRequest;
 }) {
+  const router = useRouter();
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -217,6 +201,7 @@ function IncomingSwap({
     startTransition(async () => {
       const result = await answerChoreSwap(householdId, swap.id, status);
       setMessage(result.message);
+      if (result.ok) router.refresh();
     });
   }
 

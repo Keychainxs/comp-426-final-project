@@ -15,13 +15,11 @@ const selectClass =
 export function RotationEditor({
   householdId,
   choreId,
-  choreName,
   savedOrder,
   members,
 }: {
   householdId: number;
   choreId: number;
-  choreName: string;
   savedOrder: string[];
   members: Member[];
 }) {
@@ -56,8 +54,7 @@ export function RotationEditor({
   }
 
   return (
-    <li className="py-3">
-      <p className="font-semibold">{choreName}</p>
+    <div className="pt-2">
       {order.length === 0 ? (
         <p className={mutedClass}>Nobody is in this rotation yet.</p>
       ) : (
@@ -152,7 +149,7 @@ export function RotationEditor({
           {message}
         </p>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -184,7 +181,7 @@ export function ReassignForm({
         size="sm"
         onClick={() => setOpen(true)}
       >
-        Reassign
+        {currentAssigneeId ? "Reassign" : "Assign"}
       </Button>
     );
   }
@@ -207,7 +204,7 @@ export function ReassignForm({
       }}
     >
       <label htmlFor={selectId} className={`${mutedClass} w-full`}>
-        Reassign to:
+        {currentAssigneeId ? "Reassign to" : "Assign to"}
       </label>
       <select
         id={selectId}
