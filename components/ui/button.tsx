@@ -54,4 +54,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 );
 Button.displayName = "Button";
 
-export { Button, buttonVariants };
+const pastelDestructiveButton =
+  "bg-[#f4d4d0] text-[#812b22] hover:bg-[#ecc0bb] dark:bg-destructive dark:text-inherit dark:hover:bg-destructive/90";
+
+export { Button, buttonVariants, pastelDestructiveButton };

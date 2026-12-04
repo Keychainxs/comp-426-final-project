@@ -150,7 +150,7 @@ test("invalid preferences fall back and date formats leave the calendar day unch
     preferences.parsePersonalPreferences("0", "constructor", "unknown"),
     {
       householdId: "",
-      choreFilter: "upcoming",
+      choreFilter: "all",
       dateFormat: "us",
     },
   );

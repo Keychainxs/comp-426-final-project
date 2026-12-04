@@ -9,7 +9,7 @@ import { AppearanceControl } from "./appearance-control";
 import { PasswordForm, PreferencesForm, ProfileForm } from "./settings-forms";
 
 const panelClass =
-  "min-w-0 space-y-3 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-5 sm:p-6";
+  "min-w-0 space-y-3 rounded-2xl border border-[var(--dashboard-panel-border)] bg-[var(--dashboard-panel)] p-5 sm:p-6";
 const headingClass = "text-xl font-semibold";
 const helpLinkClass =
   "font-medium text-[color:var(--dashboard-accent)] underline";

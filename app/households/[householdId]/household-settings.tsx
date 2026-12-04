@@ -2,7 +2,7 @@
 
 import { ChevronDown, Settings } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, pastelDestructiveButton } from "@/components/ui/button";
 import {
   dialogActions,
   dialogBody,
@@ -270,7 +270,7 @@ export function HouseholdSettings({
                 </Button>
                 {canLeave && (
                   <Button
-                    className={dialogButton}
+                    className={`${dialogButton} ${pastelDestructiveButton}`}
                     type="button"
                     variant="destructive"
                     onClick={() => setConfirmation("leave")}
@@ -280,7 +280,7 @@ export function HouseholdSettings({
                 )}
                 {isAdmin && (
                   <Button
-                    className={dialogButton}
+                    className={`${dialogButton} ${pastelDestructiveButton}`}
                     type="button"
                     variant="destructive"
                     onClick={() => setConfirmation("delete")}
@@ -433,7 +433,7 @@ function SettingsConfirmation({
         </Button>
         <Button
           className={
-            destructive ? dialogButton : `${dialogButton} ${dialogPrimaryButton}`
+            `${dialogButton} ${destructive ? pastelDestructiveButton : dialogPrimaryButton}`
           }
           type="submit"
           variant={destructive ? "destructive" : "default"}
@@ -502,7 +502,7 @@ function DeleteConfirmation({
           Cancel
         </Button>
         <Button
-          className={dialogButton}
+          className={`${dialogButton} ${pastelDestructiveButton}`}
           type="submit"
           variant="destructive"
           disabled={pending || confirmation !== name}

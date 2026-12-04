@@ -1,4 +1,5 @@
 export const choreFilters = {
+  all: "All Open Assignments",
   overdue: "Overdue Assignments",
   upcoming: "Upcoming Assignments",
   completed: "Completed Assignments",
@@ -30,7 +31,7 @@ export function parsePersonalPreferences(
       typeof choreFilter === "string" &&
       Object.hasOwn(choreFilters, choreFilter)
         ? (choreFilter as ChoreFilter)
-        : ("upcoming" as const),
+        : ("all" as const),
     dateFormat:
       typeof dateFormat === "string" && Object.hasOwn(dateFormats, dateFormat)
         ? (dateFormat as DateFormat)

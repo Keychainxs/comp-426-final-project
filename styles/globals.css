@@ -117,6 +117,8 @@
   --dashboard-hero-end: #e3eed6;
   --dashboard-hero-glow: #a8ec4940;
   --dashboard-surface: #ffffff;
+  --dashboard-panel: #f3f6f1;
+  --dashboard-panel-border: #cbd4c7;
   --dashboard-notice: #edf4e7;
   --dashboard-neutral: #edf0ea;
   --dashboard-accent-surface: #e6efd9;
@@ -145,6 +147,8 @@
   --dashboard-hero-end: #1e2a16;
   --dashboard-hero-glow: #a8ec4933;
   --dashboard-surface: #141614;
+  --dashboard-panel: var(--dashboard-surface);
+  --dashboard-panel-border: var(--dashboard-border);
   --dashboard-notice: #1b2317;
   --dashboard-neutral: #242824;
   --dashboard-accent-surface: #252f1b;

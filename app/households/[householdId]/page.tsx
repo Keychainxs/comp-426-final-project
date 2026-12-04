@@ -3,7 +3,7 @@ import {
   House,
   ListChecks,
   MoveHorizontal,
-  Repeat,
+  TriangleAlert,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -12,18 +12,18 @@ import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
 import { PersonalSettingsLink } from "@/components/personal-settings-link";
 import { listHouseholds, loadHousehold } from "@/server/db/households";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
+import { cn } from "@/utils/cn";
 import { dateInTimeZone } from "@/utils/household-dates";
 import { formatDueDate } from "@/utils/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
-import { ReassignForm, RotationEditor } from "./admin-controls";
 import { AwayToggle } from "./away-toggle";
 import { ChoreManager } from "./chore-manager";
 import { HouseholdSettings } from "./household-settings";
 import { RemoveMemberButton } from "./remove-member-button";
-import { RequestSwapForm, SwapRequests } from "./swap-controls";
+import { SwapRequests, type OwnAssignment } from "./swap-controls";
 
 const panelClass =
-  "min-w-0 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-4 sm:p-6";
+  "min-w-0 rounded-2xl border border-[var(--dashboard-panel-border)] bg-[var(--dashboard-panel)] p-4 sm:p-6";
 const mutedClass = "text-sm text-[color:var(--dashboard-muted)]";
 
 export default async function HouseholdPage({
@@ -48,26 +48,94 @@ export default async function HouseholdPage({
     ({ role }) => role === "admin",
   ).length;
   const isAdmin = household.role === "admin";
-
-  const assignments = household.chores.filter(
-    (chore) => chore.assignmentId !== null,
-  );
-
-  // The viewer's own open chores, which they can offer in a swap.
-  const ownAssignments = household.chores.flatMap((c) =>
-    c.assignmentId !== null && c.assigneeId === user.id && !c.completed
-      ? [{ id: c.assignmentId, name: c.name, dueDate: c.dueDate }]
-      : [],
-  );
-  const requested = new Set(
+  const today = dateInTimeZone(new Date(), household.timeZone);
+  const overdueAssignments: {
+    assignmentId: number;
+    name: string;
+    assignee: string | null;
+    dueDate: string;
+  }[] = [];
+  const yourOverdueAssignments = new Map<
+    number,
+    { id: number; dueDate: string }[]
+  >();
+  const latestAssignments = new Map<
+    number,
+    (typeof household.chores)[number]
+  >();
+  const ownAssignments: OwnAssignment[] = [];
+  const swappableAssignments = new Map<
+    number,
+    { id: number; dueDate: string | null }
+  >();
+  const requestedAssignments = new Set(
     household.swaps
-      .filter((s) => s.status === "pending" && s.requesterId === user.id)
-      .map((s) => s.recipientAssignmentId),
+      .filter(
+        ({ requesterId, status }) =>
+          requesterId === user.id && status === "pending",
+      )
+      .map(({ recipientAssignmentId }) => recipientAssignmentId),
   );
+  const pointsByMember = new Map<string, number>();
+  // The household query returns assignments in due-date order, then by ID.
+  for (const assignment of household.chores) {
+    const { assignmentId, id, name, assigneeId, assignee, completed, dueDate } =
+      assignment;
+    if (assignmentId === null) continue;
+
+    latestAssignments.set(id, assignment);
+    if (completed === false && assigneeId !== null) {
+      if (assigneeId === user.id)
+        ownAssignments.push({ id: assignmentId, name, dueDate });
+      else swappableAssignments.set(id, { id: assignmentId, dueDate });
+    }
+    if (completed && assigneeId !== null) {
+      pointsByMember.set(
+        assigneeId,
+        (pointsByMember.get(assigneeId) ?? 0) + assignment.pointValue,
+      );
+    }
+    if (completed !== false || dueDate === null || dueDate >= today) continue;
+
+    if (isAdmin)
+      overdueAssignments.push({ assignmentId, name, assignee, dueDate });
+    if (assigneeId === user.id) {
+      const overdue = yourOverdueAssignments.get(id) ?? [];
+      overdue.push({ id: assignmentId, dueDate });
+      yourOverdueAssignments.set(id, overdue);
+    }
+  }
+  const rankedMembers = household.members.toSorted(
+    (a, b) =>
+      Number(b.role === "admin") - Number(a.role === "admin") ||
+      (pointsByMember.get(b.id) ?? 0) - (pointsByMember.get(a.id) ?? 0),
+  );
+  const chores = household.choreDefinitions.map((chore) => {
+    const assignment = latestAssignments.get(chore.id);
+    const swapTarget = swappableAssignments.get(chore.id);
+    return {
+      ...chore,
+      swapTarget: swapTarget && {
+        ...swapTarget,
+        requested: requestedAssignments.has(swapTarget.id),
+      },
+      overdueAssignments: yourOverdueAssignments.get(chore.id) ?? [],
+      latestAssignment:
+        assignment?.assignmentId != null
+          ? {
+              id: assignment.assignmentId,
+              assigneeId: assignment.assigneeId,
+              assignee: assignment.assignee,
+              dueDate: assignment.dueDate,
+              completed: assignment.completed === true,
+            }
+          : undefined,
+    };
+  });
 
   return (
     <main className="chore-dashboard min-h-full rounded-t-[1.75rem] bg-[var(--dashboard-background)] px-4 py-6 text-[color:var(--dashboard-foreground)] sm:px-8 sm:py-10">
-      <div className="grid min-w-0 gap-6 lg:min-h-[calc(100dvh-13rem)] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+      <div className="grid min-w-0 gap-6 lg:h-[max(40rem,calc(100dvh-9rem))] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
         <nav
           aria-label="Dashboard"
           className="flex flex-wrap items-start gap-2 border-b border-[var(--dashboard-border)] pb-4 lg:sticky lg:top-4 lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pb-0"
@@ -84,8 +152,8 @@ export default async function HouseholdPage({
           />
           <PersonalSettingsLink />
         </nav>
-        <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
-          <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 [overflow-wrap:anywhere] lg:flex lg:min-h-0 lg:flex-col">
+          <div className="mb-6 flex shrink-0 items-center justify-between gap-3">
             <Link
               href="/#households-title"
               className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-[color:var(--dashboard-accent)] hover:bg-[var(--dashboard-accent-surface)] focus-visible:outline-2"
@@ -95,7 +163,7 @@ export default async function HouseholdPage({
             </Link>
           </div>
 
-          <header className="rounded-[1.75rem] border border-[var(--dashboard-hero-border)] bg-linear-to-br from-[var(--dashboard-hero-start)] to-[var(--dashboard-hero-end)] p-6 sm:p-10">
+          <header className="mb-6 shrink-0 rounded-[1.75rem] border border-[var(--dashboard-hero-border)] bg-linear-to-br from-[var(--dashboard-hero-start)] to-[var(--dashboard-hero-end)] p-6 sm:p-10">
             <div className="mb-4 flex items-start justify-between gap-3">
               <House
                 size={28}
@@ -120,163 +188,22 @@ export default async function HouseholdPage({
             </h1>
           </header>
 
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <section aria-labelledby="chores-title" className={panelClass}>
-              <h2
-                id="chores-title"
-                className="flex items-center gap-2 text-xl font-semibold"
-              >
-                <ListChecks size={20} aria-hidden="true" /> Chores
-              </h2>
-              <ChoreManager
-                householdId={id}
-                chores={household.choreDefinitions}
-                isAdmin={isAdmin}
-                dateFormat={dateFormat}
-              />
-              {assignments.length > 0 && (
-                <h3 className="mt-6 text-lg font-semibold">Assignments</h3>
-              )}
-              {assignments.length > 0 && (
-                <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                  {assignments.map(
-                    ({
-                      assignmentId,
-                      name,
-                      assigneeId,
-                      assignee,
-                      dueDate,
-                      completed,
-                      completedAt,
-                    }) => (
-                      <li
-                        key={assignmentId}
-                        className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
-                      >
-                        <div>
-                          <p className="font-semibold">{name}</p>
-                          <p className={mutedClass}>
-                            {completed
-                              ? `Completed by ${assignee ?? "Unassigned"}`
-                              : assignee === null
-                                ? "Unassigned"
-                                : `Assigned to ${assignee}`}
-                          </p>
-                          {completed ? (
-                            completedAt && (
-                              <p className={mutedClass}>
-                                Completed{" "}
-                                <time dateTime={completedAt.toISOString()}>
-                                  {formatDueDate(
-                                    dateInTimeZone(
-                                      completedAt,
-                                      household.timeZone,
-                                    ),
-                                    dateFormat,
-                                  )}
-                                </time>
-                              </p>
-                            )
-                          ) : (
-                            <p className={mutedClass}>
-                              {dueDate ? (
-                                <>
-                                  Due{" "}
-                                  <time dateTime={dueDate}>
-                                    {formatDueDate(dueDate, dateFormat)}
-                                  </time>
-                                </>
-                              ) : (
-                                "No Due Date"
-                              )}
-                            </p>
-                          )}
-                        </div>
-                        <span
-                          className={`rounded-full px-3 py-1 text-sm font-medium ${completed ? "bg-[var(--dashboard-accent-surface)] text-[color:var(--dashboard-accent)]" : "bg-[var(--dashboard-neutral)] text-[color:var(--dashboard-muted)]"}`}
-                        >
-                          {completed ? "Complete" : "Incomplete"}
-                        </span>
-                        {assignmentId !== null &&
-                          assigneeId !== null &&
-                          assigneeId !== user.id &&
-                          !completed &&
-                          (requested.has(assignmentId) ? (
-                            <p className={`w-full ${mutedClass}`}>
-                              You asked {assignee} to swap this chore.
-                            </p>
-                          ) : (
-                            ownAssignments.length > 0 && (
-                              <div className="w-full">
-                                <RequestSwapForm
-                                  householdId={id}
-                                  wantedAssignmentId={assignmentId}
-                                  wantedChore={name}
-                                  ownAssignments={ownAssignments}
-                                />
-                              </div>
-                            )
-                          ))}
-                        {isAdmin &&
-                          assignmentId !== null &&
-                          assigneeId !== null &&
-                          !completed && (
-                            <div className="w-full">
-                              <ReassignForm
-                                householdId={id}
-                                assignmentId={assignmentId}
-                                currentAssigneeId={assigneeId}
-                                members={household.members}
-                              />
-                            </div>
-                          )}
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-            </section>
+          <div className="grid items-start gap-4 lg:[container-type:size] lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <ChoreManager
+              className={`${panelClass} lg:flex lg:max-h-[100cqh] lg:flex-col`}
+              householdId={id}
+              chores={chores}
+              ownAssignments={ownAssignments}
+              members={household.members}
+              isAdmin={isAdmin}
+              dateFormat={dateFormat}
+            />
 
-            {isAdmin && (
+            <div className="grid min-w-0 gap-4 lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[100cqh] lg:flex-col">
               <section
-                aria-labelledby="rotations-title"
-                className={`${panelClass} lg:col-start-1`}
+                aria-labelledby="swaps-title"
+                className={`${panelClass} lg:min-h-20 lg:overflow-y-auto`}
               >
-                <h2
-                  id="rotations-title"
-                  className="flex items-center gap-2 text-xl font-semibold"
-                >
-                  <Repeat size={20} aria-hidden="true" /> Chore Rotations
-                </h2>
-                <p className={mutedClass}>
-                  Choose who takes turns on each chore, and in what order. Only
-                  admins see this.
-                </p>
-                {household.choreDefinitions.length === 0 ? (
-                  <p
-                    className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
-                  >
-                    Add a chore first, then set its rotation here.
-                  </p>
-                ) : (
-                  <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                    {household.choreDefinitions.map((chore) => (
-                      <RotationEditor
-                        key={chore.id}
-                        householdId={id}
-                        choreId={chore.id}
-                        choreName={chore.name}
-                        savedOrder={chore.rotationOrder}
-                        members={household.members}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
-
-            <div className="grid min-w-0 gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-              <section aria-labelledby="swaps-title" className={panelClass}>
                 <h2
                   id="swaps-title"
                   className="flex items-center gap-2 text-xl font-semibold"
@@ -290,11 +217,61 @@ export default async function HouseholdPage({
                 />
               </section>
 
-              <section aria-labelledby="members-title" className={panelClass}>
+              {isAdmin && overdueAssignments.length > 0 && (
+                <section
+                  aria-labelledby="overdue-assignments-title"
+                  className={cn(
+                    panelClass,
+                    "border-[#e3aaa4] lg:min-h-20 lg:overflow-y-auto dark:border-[#b64c40]",
+                  )}
+                >
+                  <h2
+                    id="overdue-assignments-title"
+                    className="flex items-center gap-2 text-xl font-semibold"
+                  >
+                    <TriangleAlert
+                      size={20}
+                      className="shrink-0 text-[color:var(--dashboard-danger)]"
+                      aria-hidden="true"
+                    />
+                    Overdue Assignments
+                  </h2>
+                  <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
+                    {overdueAssignments.map(
+                      ({ assignmentId, name, assignee, dueDate }) => (
+                        <li
+                          key={assignmentId}
+                          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold">{name}</p>
+                            <p className={mutedClass}>
+                              {assignee
+                                ? `Assigned to ${assignee}`
+                                : "Unassigned"}
+                            </p>
+                          </div>
+                          <p className="text-sm text-[color:var(--dashboard-danger)]">
+                            Due{" "}
+                            <time dateTime={dueDate}>
+                              {formatDueDate(dueDate, dateFormat)}
+                            </time>
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </section>
+              )}
+
+              <section
+                aria-labelledby="members-title"
+                className={`${panelClass} lg:flex lg:min-h-32 lg:flex-col`}
+              >
                 <h2
                   id="members-title"
                   tabIndex={-1}
-                  className="flex items-center gap-2 text-xl font-semibold"
+                  className="flex shrink-0 items-center gap-2 text-xl font-semibold"
                 >
                   <Users size={20} aria-hidden="true" /> Members
                 </h2>
@@ -305,9 +282,14 @@ export default async function HouseholdPage({
                     false
                   }
                 />
-                <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
-                  {household.members.map(
-                    ({ id: memberId, name, role, isAway }) => (
+                <ul
+                  aria-label="Household members"
+                  tabIndex={0}
+                  className="mt-2 divide-y divide-[var(--dashboard-divider)] rounded-md focus-visible:outline-2 focus-visible:outline-[var(--dashboard-accent)] lg:min-h-0 lg:overflow-y-auto lg:pr-2"
+                >
+                  {rankedMembers.map(({ id: memberId, name, role, isAway }) => {
+                    const points = pointsByMember.get(memberId) ?? 0;
+                    return (
                       <li
                         key={memberId}
                         className="flex flex-wrap items-baseline justify-between gap-x-3 py-3"
@@ -324,6 +306,9 @@ export default async function HouseholdPage({
                             {isAway && " · Away"}
                           </p>
                         </div>
+                        <span className="rounded-full bg-[var(--dashboard-accent-surface)] px-2.5 py-1 text-xs font-semibold text-[color:var(--dashboard-accent)] tabular-nums">
+                          {points} {points === 1 ? "point" : "points"}
+                        </span>
                         {household.role === "admin" &&
                           (memberId !== user.id || adminCount > 1) && (
                             <RemoveMemberButton
@@ -333,8 +318,8 @@ export default async function HouseholdPage({
                             />
                           )}
                       </li>
-                    ),
-                  )}
+                    );
+                  })}
                 </ul>
               </section>
             </div>

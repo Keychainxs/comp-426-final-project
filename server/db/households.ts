@@ -103,6 +103,7 @@ export function loadHousehold(userId: string, householdId: number) {
         .select({
           id: choresTable.id,
           name: choresTable.name,
+          pointValue: choresTable.pointValue,
           assignmentId: choreAssignmentsTable.id,
           assigneeId: choreAssignmentsTable.assignedTo,
           assignee: profilesTable.name,
@@ -134,7 +135,7 @@ export function loadHousehold(userId: string, householdId: number) {
           asc(choreAssignmentsTable.id),
         );
 
-      const swaps = await loadHouseholdSwaps(tx, userId, householdId);
+      const swaps = await loadHouseholdSwaps(tx, userId, { householdId });
 
       return {
         ...household,
@@ -154,10 +155,10 @@ export function loadHousehold(userId: string, householdId: number) {
  * RLS only returns swaps where the user is the requester or recipient; the
  * `where` clause says the same thing explicitly.
  */
-async function loadHouseholdSwaps(
+export function loadHouseholdSwaps(
   tx: UserTransaction,
   userId: string,
-  householdId: number,
+  { householdId, pendingOnly }: { householdId?: number; pendingOnly?: boolean },
 ) {
   const offered = alias(choreAssignmentsTable, "offered");
   const wanted = alias(choreAssignmentsTable, "wanted");
@@ -169,6 +170,7 @@ async function loadHouseholdSwaps(
   return tx
     .select({
       id: swapRequestsTable.id,
+      householdId: offeredChore.householdId,
       status: swapRequestsTable.status,
       requesterAssignmentId: swapRequestsTable.requesterAssignmentId,
       recipientAssignmentId: swapRequestsTable.recipientAssignmentId,
@@ -190,7 +192,11 @@ async function loadHouseholdSwaps(
     .innerJoin(recipient, eq(recipient.id, swapRequestsTable.recipientId))
     .where(
       and(
-        eq(offeredChore.householdId, householdId),
+        householdId === undefined
+          ? undefined
+          : eq(offeredChore.householdId, householdId),
+        eq(offeredChore.householdId, wantedChore.householdId),
+        pendingOnly ? eq(swapRequestsTable.status, "pending") : undefined,
         or(
           eq(swapRequestsTable.requesterId, userId),
           eq(swapRequestsTable.recipientId, userId),

@@ -36,8 +36,8 @@ export default async function Page({
   return (
     <HomePage
       key={JSON.stringify([inviteCode, preferences])}
-      userId={user.id}
       profileName={profileName}
+      initialNow={new Date().toISOString()}
       inviteCode={inviteCode}
       preferences={preferences}
       {...dashboard}
