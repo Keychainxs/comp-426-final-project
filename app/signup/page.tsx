@@ -18,7 +18,7 @@ import {
 } from "@/components/auth-layout";
 import { createSupabaseComponentClient } from "@/utils/supabase/clients/component";
 import { api } from "@/utils/trpc/api";
-import { ArrowRight, AtSign, Lock, Mail, User } from "lucide-react";
+import { ArrowRight, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -43,12 +43,11 @@ function SignUpPageContent() {
   // Create states for each field in the form.
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [handle, setHandle] = useState("");
   const [password, setPassword] = useState("");
 
   // Creates the mutation function that, when called, calls the tRPC
   // API endpoint for handling a new user sign up.
-  const { mutate: handleNewUser } = api.profiles.handleNewUser.useMutation();
+  const { mutate: createProfile } = api.profiles.createProfile.useMutation();
 
   // Signs the user up, alerting on error. On success, creates the matching
   // row in the `profiles` table, refreshes cached queries and goes home.
@@ -63,8 +62,8 @@ function SignUpPageContent() {
       return;
     }
 
-    handleNewUser(
-      { name: name, handle: handle },
+    createProfile(
+      { name },
       {
         onSuccess: () => {
           apiUtils.invalidate();
@@ -111,17 +110,7 @@ function SignUpPageContent() {
             className={authInput}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Sample Name"
-            required
-          />
-        </AuthField>
-        <AuthField htmlFor="handle" label="Handle" icon={AtSign}>
-          <Input
-            id="handle"
-            className={authInput}
-            value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            placeholder="ramses"
+            placeholder="Jane Doe"
             required
           />
         </AuthField>

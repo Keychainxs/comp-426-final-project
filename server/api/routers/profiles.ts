@@ -39,18 +39,17 @@ const getAuthedUserProfile = protectedProcedure
  * Creates the profile row for a user who just signed up with Supabase Auth,
  * so that every auth user also has a row in our `profiles` table.
  */
-const handleNewUser = protectedProcedure
+const createProfile = protectedProcedure
   .input(NewUser)
   .mutation(async ({ ctx, input }) => {
     await db.insert(profilesTable).values({
       id: ctx.subject.id,
       name: input.name,
-      handle: input.handle,
     });
   });
 
 /** Router for all profile-related APIs. */
 export const profilesApiRouter = createTRPCRouter({
   getAuthedUserProfile: getAuthedUserProfile,
-  handleNewUser: handleNewUser,
+  createProfile: createProfile,
 });

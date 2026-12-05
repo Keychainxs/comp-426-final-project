@@ -25,7 +25,6 @@ import { z } from "zod";
 export const Profile = z.object({
   id: z.string(),
   name: z.string(),
-  handle: z.string(),
 });
 
 // ---------------------------------------------------------------------------

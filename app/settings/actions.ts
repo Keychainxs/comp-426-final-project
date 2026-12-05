@@ -18,9 +18,7 @@ export async function saveProfile(
 ): Promise<SettingsResult> {
   const { id } = await requireUser();
   const displayName = form.get("name");
-  const displayHandle = form.get("handle");
   const name = typeof displayName === "string" ? displayName.trim() : "";
-  const handle = typeof displayHandle === "string" ? displayHandle.trim() : "";
 
   if (!name || name.length > 100 || name.includes("\0")) {
     return {
@@ -28,18 +26,11 @@ export async function saveProfile(
       ok: false,
     };
   }
-  if (!handle || handle.length > 100 || handle.includes("\0")) {
-    return {
-      message: "Enter a Handle Between 1 and 100 Characters.",
-      ok: false,
-    };
-  }
-
   try {
     await db
       .insert(profilesTable)
-      .values({ id, name, handle })
-      .onConflictDoUpdate({ target: profilesTable.id, set: { name, handle } });
+      .values({ id, name })
+      .onConflictDoUpdate({ target: profilesTable.id, set: { name } });
   } catch {
     return {
       message: "Could Not Save Your Profile. Please Try Again.",

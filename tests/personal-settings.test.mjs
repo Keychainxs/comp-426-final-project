@@ -98,7 +98,7 @@ test("profile updates are scoped to the signed-in account and trim user input", 
   const { actions, calls, profileId } = settingsFixture();
   const invalid = await actions.saveProfile(
     initialState,
-    formData({ name: " ", handle: "carol" }),
+    formData({ name: " " }),
   );
   assert.equal(invalid.ok, false);
   assert.equal(calls.profiles.length, 0);
@@ -108,14 +108,13 @@ test("profile updates are scoped to the signed-in account and trim user input", 
     formData({
       id: "different-user",
       name: " Carol ",
-      handle: " carol ",
     }),
   );
   assert.equal(saved.ok, true);
   assert.deepEqual(calls.profiles, [
     {
-      row: { id: "signed-in-user", name: "Carol", handle: "carol" },
-      options: { target: profileId, set: { name: "Carol", handle: "carol" } },
+      row: { id: "signed-in-user", name: "Carol" },
+      options: { target: profileId, set: { name: "Carol" } },
     },
   ]);
 });

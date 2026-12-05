@@ -22,7 +22,7 @@
 import { z } from "zod";
 
 /** Defines the schema for a new user. */
-export const NewUser = z.object({ name: z.string(), handle: z.string() });
+export const NewUser = z.object({ name: z.string() });
 
 // ---------------------------------------------------------------------------
 // Shared building blocks
