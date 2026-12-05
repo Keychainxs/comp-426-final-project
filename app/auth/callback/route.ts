@@ -23,7 +23,6 @@ export async function GET(request: Request) {
     .values({
       id: data.user.id,
       name: data.user.user_metadata.full_name ?? email,
-      handle: email.split("@")[0],
     })
     .onConflictDoNothing();
 

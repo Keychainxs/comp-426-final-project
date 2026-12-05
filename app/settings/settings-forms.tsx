@@ -55,13 +55,7 @@ function SettingsForm({
   );
 }
 
-export function ProfileForm({
-  name,
-  handle,
-}: {
-  name: string;
-  handle: string;
-}) {
+export function ProfileForm({ name }: { name: string }) {
   return (
     <SettingsForm action={saveProfile} label="Save Profile">
       <div className="space-y-1">
@@ -72,18 +66,6 @@ export function ProfileForm({
           name="name"
           autoComplete="name"
           defaultValue={name}
-          maxLength={100}
-          required
-        />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="profile-handle">Handle</Label>
-        <Input
-          className="bg-white dark:bg-transparent"
-          id="profile-handle"
-          name="handle"
-          autoComplete="nickname"
-          defaultValue={handle}
           maxLength={100}
           required
         />

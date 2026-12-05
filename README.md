@@ -75,7 +75,7 @@ For the household departure and reassignment changes, this updates
 key to `ON DELETE SET NULL`. The equivalent SQL is also included in
 `migrations/0001_unassignable_chore_assignments.sql` for manual application.
 
-Check: Supabase dashboard → Table Editor shows a `profiles` table with `id`, `name` and `handle`.
+Check: Supabase dashboard → Table Editor shows a `profiles` table with `id` and `name`.
 
 ### 4b. Automatic chore assignment
 
@@ -104,7 +104,7 @@ npm run dev      # check: http://localhost:3000 redirects to /login
 1. Go to `/signup` and create an account. Check: you land on a page saying "Welcome, <your name>!".
 2. Supabase → Authentication → Users shows the new user, and Table Editor → `profiles` has a row for it.
 3. Use the menu in the top right to sign out. Check: you are back on `/login`.
-4. Log in again. Check: the welcome page shows your name and handle.
+4. Log in again. Check: the welcome page shows your name.
 
 ## Project structure
 
@@ -117,7 +117,7 @@ npm run dev      # check: http://localhost:3000 redirects to /login
 | `app/api/trpc/[trpc]/route.ts`              | tRPC API endpoint                                             |
 | `server/api/trpc.ts`                        | tRPC setup, `publicProcedure` and `protectedProcedure`        |
 | `server/api/root.ts`                        | Root router: register new routers here                        |
-| `server/api/routers/profiles.ts`            | Example procedures (`getAuthedUserProfile`, `handleNewUser`)  |
+| `server/api/routers/profiles.ts`            | Example procedures (`getAuthedUserProfile`, `createProfile`)  |
 | `server/db/schema.ts`                       | Drizzle table definitions                                     |
 | `server/db/relations.ts`                    | Drizzle relations (`defineRelations`)                         |
 | `server/models/`                            | Zod input and output models                                   |

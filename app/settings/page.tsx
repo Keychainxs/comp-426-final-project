@@ -56,10 +56,7 @@ export default async function PersonalSettingsPage() {
               <h2 id="profile-title" className={headingClass}>
                 Profile
               </h2>
-              <ProfileForm
-                name={profile?.name ?? ""}
-                handle={profile?.handle ?? ""}
-              />
+              <ProfileForm name={profile?.name ?? ""} />
             </section>
             <section
               aria-labelledby="dashboard-defaults-title"

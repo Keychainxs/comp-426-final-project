@@ -143,7 +143,6 @@ async function seed() {
     Object.entries(users).map(([name, id]) => ({
       id,
       name: `rls-check ${name}`,
-      handle: `rls-check-${name}`,
     })),
   );
   const homeInvite = randomUUID();

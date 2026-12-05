@@ -88,14 +88,12 @@ export const swapStatusEnum = pgEnum("swap_status", [
  * Defines the `profiles` database table with the following fields:
  * - `id` (text, primary key)
  * - `name` (text, required)
- * - `handle` (text, required)
  */
 export const profilesTable = pgTable(
   "profiles",
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    handle: text("handle").notNull(),
   },
   (t) => [
     // Users can see their own profile and the profiles of people they share a
