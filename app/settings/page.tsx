@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/server/db";
@@ -14,6 +15,8 @@ const panelClass =
 const headingClass = "text-xl font-semibold";
 const helpLinkClass =
   "font-medium text-[color:var(--dashboard-accent)] underline";
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function PersonalSettingsPage() {
   const { id } = await requireUser();

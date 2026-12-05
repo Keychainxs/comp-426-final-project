@@ -34,6 +34,24 @@ export function listHouseholds(userId: string) {
   );
 }
 
+/** A household's name, or null if `userId` isn't a member. Runs under RLS. */
+export async function householdName(userId: string, householdId: number) {
+  const [row] = await asUser(userId, (tx) =>
+    tx
+      .select({ name: householdsTable.name })
+      .from(householdsTable)
+      .innerJoin(
+        householdMembersTable,
+        and(
+          eq(householdMembersTable.householdId, householdsTable.id),
+          eq(householdMembersTable.userId, userId),
+        ),
+      )
+      .where(eq(householdsTable.id, householdId)),
+  );
+  return row?.name ?? null;
+}
+
 /**
  * Loads one household for the household page. Runs under RLS as `userId`,
  * and also checks membership explicitly: nonmembers get `null` whether or

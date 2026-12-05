@@ -14,7 +14,10 @@ import { loadProfileName } from "@/server/db/profiles";
 import { loadDashboard } from "@/server/db/dashboard";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
 import HomePage from "./home-page";
+import type { Metadata } from "next";
 import { requireUser } from "@/utils/supabase/auth";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function Page({
   searchParams,
