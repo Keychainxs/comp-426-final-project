@@ -22,7 +22,7 @@
  * `npm run assign-chores`.
  */
 
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   choreAssignmentsTable as assignments,
@@ -97,26 +97,31 @@ export type SchedulerResult = {
 
 /**
  * Creates assignments for every chore cycle that has begun by `today`.
- * Pass `choreIds` to limit the run to some chores (used by tests).
+ * Rotation saves can also fill existing unassigned occurrences.
  */
 export async function runChoreScheduler({
   today = todayDate(),
   choreIds,
-}: { today?: string; choreIds?: number[] } = {}): Promise<SchedulerResult> {
+  fillVacancies = false,
+}: {
+  today?: string;
+  choreIds?: number[];
+  fillVacancies?: boolean;
+} = {}): Promise<SchedulerResult> {
   const due = await db
     .select({ id: chores.id })
     .from(chores)
     .where(
       and(
         eq(chores.status, "active"),
-        isNotNull(chores.nextDueDate),
+        fillVacancies ? undefined : isNotNull(chores.nextDueDate),
         choreIds ? inArray(chores.id, choreIds) : undefined,
       ),
     );
 
   const result: SchedulerResult = { assigned: [], pending: [] };
   for (const { id } of due) {
-    await scheduleChore(id, today, result);
+    await scheduleChore(id, today, result, fillVacancies);
   }
   return result;
 }
@@ -125,6 +130,7 @@ async function scheduleChore(
   choreId: number,
   today: string,
   result: SchedulerResult,
+  fillVacancies: boolean,
 ) {
   await db.transaction(async (tx) => {
     // Lock the chore so overlapping runs handle it one at a time. The second
@@ -134,7 +140,8 @@ async function scheduleChore(
       .from(chores)
       .where(eq(chores.id, choreId))
       .for("update");
-    if (!chore || chore.status !== "active" || !chore.nextDueDate) return;
+    if (!chore || chore.status !== "active") return;
+    if (!fillVacancies && !chore.nextDueDate) return;
 
     const available = await tx
       .select({ id: members.userId })
@@ -149,6 +156,24 @@ async function scheduleChore(
 
     let dueDate: string | null = chore.nextDueDate;
     let lastAssignedTo = chore.lastAssignedTo;
+
+    if (fillVacancies) {
+      const assignee = pickAssignee(chore.rotationOrder, lastAssignedTo, eligible);
+      if (assignee) {
+        const filled = await tx
+          .update(assignments)
+          .set({ assignedTo: assignee })
+          .where(
+            and(
+              eq(assignments.choreId, choreId),
+              eq(assignments.completed, false),
+              isNull(assignments.assignedTo),
+            ),
+          )
+          .returning({ id: assignments.id });
+        if (filled.length > 0) lastAssignedTo = assignee;
+      }
+    }
 
     for (let i = 0; i < MAX_CYCLES_PER_RUN && dueDate; i++) {
       if (cycleStart(dueDate, chore.recurrence) > today) break;

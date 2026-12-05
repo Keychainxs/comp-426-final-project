@@ -90,7 +90,10 @@ test("a current household member can assign an unassigned occurrence to another 
 
   assert.equal(await reassignOpenAssignment("caller", 77, "target"), true);
   assert.equal(captured.update.table, schema.choreAssignmentsTable);
-  assert.deepEqual(captured.update.values, { assignedTo: "target" });
+  assert.deepEqual(captured.update.values, {
+    assignedTo: "target",
+    awayAssigneeId: null,
+  });
   const update = dialect.sqlToQuery(captured.update.condition);
   assert.ok(update.params.includes(42));
   assert.ok(update.params.includes("active"));

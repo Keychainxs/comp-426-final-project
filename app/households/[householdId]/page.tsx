@@ -55,6 +55,11 @@ export default async function HouseholdPage({
     assignee: string | null;
     dueDate: string;
   }[] = [];
+  const unassignedAssignments: {
+    assignmentId: number;
+    name: string;
+    dueDate: string | null;
+  }[] = [];
   const yourOverdueAssignments = new Map<
     number,
     { id: number; dueDate: string }[]
@@ -83,6 +88,10 @@ export default async function HouseholdPage({
       assignment;
     if (assignmentId === null) continue;
 
+    if (isAdmin && completed === false && assigneeId === null) {
+      unassignedAssignments.push({ assignmentId, name, dueDate });
+      if (assignment.status !== "active") continue;
+    }
     latestAssignments.set(id, assignment);
     if (completed === false && assigneeId !== null) {
       if (assigneeId === user.id)
@@ -216,6 +225,39 @@ export default async function HouseholdPage({
                   swaps={household.swaps}
                 />
               </section>
+
+              {unassignedAssignments.length > 0 && (
+                <section
+                  aria-labelledby="unassigned-assignments-title"
+                  className={cn(
+                    panelClass,
+                    "border-[#e3aaa4] lg:min-h-20 lg:overflow-y-auto dark:border-[#b64c40]",
+                  )}
+                >
+                  <h2
+                    id="unassigned-assignments-title"
+                    className="flex items-center gap-2 text-xl font-semibold"
+                  >
+                    <TriangleAlert
+                      size={20}
+                      className="shrink-0 text-[color:var(--dashboard-danger)]"
+                      aria-hidden="true"
+                    />
+                    Unassigned Chores
+                  </h2>
+                  <ul className="mt-2 divide-y divide-[var(--dashboard-divider)]">
+                    {unassignedAssignments.map(({ assignmentId, name, dueDate }) => (
+                      <li key={assignmentId} className="py-2">
+                        <p className="font-semibold">{name}</p>
+                        <p className={mutedClass}>
+                          Nobody is assigned
+                          {dueDate && ` · Due ${formatDueDate(dueDate, dateFormat)}`}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               {isAdmin && overdueAssignments.length > 0 && (
                 <section

@@ -140,7 +140,7 @@ export function RotationEditor({
         <Button
           type="button"
           size="sm"
-          disabled={!changed || pending}
+          disabled={pending || (!changed && order.length === 0)}
           onClick={save}
         >
           {pending ? "Saving…" : "Save rotation"}

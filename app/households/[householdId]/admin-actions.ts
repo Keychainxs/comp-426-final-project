@@ -43,12 +43,12 @@ export async function saveRotation(
     return failure(error);
   }
   try {
-    await runChoreScheduler({ choreIds: [choreId] });
+    await runChoreScheduler({ choreIds: [choreId], fillVacancies: true });
   } catch (error) {
     console.error("Could not schedule chore after saving rotation", error);
     return {
       ok: true,
-      message: "Rotation saved. Assignment will be retried by the scheduler.",
+      message: "Rotation saved. Save again to retry automatic assignment.",
     };
   } finally {
     revalidatePath(`/households/${householdId}`);

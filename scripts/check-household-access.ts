@@ -708,13 +708,22 @@ async function main() {
     )?.isAway === true,
   );
   check(
-    "being away leaves existing assignments in place",
+    "being away clears unfinished assignments when the rotation is empty",
     (
       await db
         .select({ to: choreAssignmentsTable.assignedTo })
         .from(choreAssignmentsTable)
         .where(inArray(choreAssignmentsTable.id, [aMember]))
-    )[0]?.to === users.member,
+    )[0]?.to === null,
+  );
+  check(
+    "the admin household view includes the unassigned occurrence",
+    (await loadHousehold(users.admin, home))?.chores.some(
+      (chore) =>
+        chore.assignmentId === aMember &&
+        chore.assigneeId === null &&
+        chore.completed === false,
+    ) === true,
   );
   check(
     "the rotation helper skips the away member",
@@ -748,6 +757,12 @@ async function main() {
     (await loadHousehold(users.admin, home))?.members.find(
       (m) => m.id === users.member,
     )?.isAway === false,
+  );
+  check(
+    "returning restores the unfinished chore that had no backup",
+    (await loadHousehold(users.admin, home))?.chores.find(
+      (chore) => chore.assignmentId === aMember,
+    )?.assigneeId === users.member,
   );
   await rejects(
     "setAway refuses another household by ID",
@@ -1181,6 +1196,41 @@ async function checkScheduler(home: number) {
     (await choreRow(oneTime)).nextDueDate === null,
   );
 
+  const vacancy = await chore({
+    recurrence: "one_time",
+    rotationOrder: [users.member],
+  });
+  await run(vacancy);
+  await setAway(users.member, home, true);
+  check(
+    "an assigned one-time chore can become vacant after its cycle is created",
+    (await assignmentsFor(vacancy))[0]?.to === null &&
+      (await choreRow(vacancy)).nextDueDate === null,
+  );
+  await updateChore(users.admin, {
+    choreId: vacancy,
+    rotationOrder: [users.member, users.outsider, users.admin],
+  });
+  const fillVacancy = () =>
+    runChoreScheduler({ today, choreIds: [vacancy], fillVacancies: true });
+  await fillVacancy();
+  const filled = await assignmentsFor(vacancy);
+  check(
+    "saving a rotation fills the existing vacancy with the next available member",
+    filled.length === 1 && filled[0].to === users.outsider &&
+      filled[0].due === "2030-03-12",
+  );
+  await fillVacancy();
+  check(
+    "saving again preserves the current assignee",
+    (await assignmentsFor(vacancy))[0]?.to === users.outsider,
+  );
+  await setAway(users.member, home, false);
+  check(
+    "a vacancy filled by a rotation save still returns to the original member",
+    (await assignmentsFor(vacancy))[0]?.to === users.member,
+  );
+
   const future = await chore({ nextDueDate: "2030-03-20" });
   await run(future);
   check(
@@ -1229,6 +1279,11 @@ async function checkScheduler(home: number) {
   const pendingRun = await run(solo);
   const soloBefore = await choreRow(solo);
   check(
+    "going away hands off open work to the next member in rotation",
+    (await assignmentsFor(weekly)).at(-1)?.to === users.outsider &&
+      (await choreRow(weekly)).lastAssignedTo === users.outsider,
+  );
+  check(
     "with nobody eligible, the cycle stays pending",
     pendingRun.pending.includes(solo) &&
       (await assignmentsFor(solo)).length === 0,
@@ -1239,6 +1294,10 @@ async function checkScheduler(home: number) {
       soloBefore.lastAssignedTo === null,
   );
   await setAway(users.member, home, false);
+  check(
+    "returning restores the unfinished chore from its temporary assignee",
+    (await assignmentsFor(weekly)).at(-1)?.to === users.member,
+  );
   await run(solo, "2030-03-11");
   rows = await assignmentsFor(solo);
   check(
@@ -1246,6 +1305,41 @@ async function checkScheduler(home: number) {
     rows.length === 1 &&
       rows[0].to === users.member &&
       rows[0].due === "2030-03-12",
+  );
+
+  const temporary = await chore({
+    recurrence: "one_time",
+    rotationOrder: [users.member, users.admin],
+  });
+  const overridden = await chore({
+    recurrence: "one_time",
+    rotationOrder: [users.member, users.admin],
+  });
+  await run(temporary);
+  await run(overridden);
+  await setAway(users.member, home, true);
+  const handoffs = await db
+    .select({
+      id: choreAssignmentsTable.id,
+      choreId: choreAssignmentsTable.choreId,
+    })
+    .from(choreAssignmentsTable)
+    .where(inArray(choreAssignmentsTable.choreId, [temporary, overridden]));
+  const completedId = handoffs.find(({ choreId }) => choreId === temporary)!.id;
+  const overriddenId = handoffs.find(({ choreId }) => choreId === overridden)!.id;
+  await updateAssignment(users.admin, {
+    assignmentId: completedId,
+    completed: true,
+  });
+  await updateAssignment(users.admin, {
+    assignmentId: overriddenId,
+    assignedTo: users.outsider,
+  });
+  await setAway(users.member, home, false);
+  check(
+    "returning preserves work completed by the backup and manual reassignments",
+    (await assignmentsFor(temporary))[0]?.to === users.admin &&
+      (await assignmentsFor(overridden))[0]?.to === users.outsider,
   );
 
   // A late run catches up, each cycle keeping its own due date

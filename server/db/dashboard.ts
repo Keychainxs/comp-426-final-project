@@ -144,7 +144,7 @@ export async function reassignOpenAssignment(
 
     const updated = await tx
       .update(assignments)
-      .set({ assignedTo: assigneeId })
+      .set({ assignedTo: assigneeId, awayAssigneeId: null })
       .from(chores)
       .where(
         and(
