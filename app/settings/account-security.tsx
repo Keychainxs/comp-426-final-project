@@ -1,3 +1,4 @@
+import { ExternalLink, ShieldCheck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { PasswordForm } from "./settings-forms";
 
@@ -50,19 +51,27 @@ export function AccountSecurity({
         // copy of the password form shares the same grid cell, so this box is
         // exactly as tall as the email and password version.
         <div className="grid">
-          <div className="col-start-1 row-start-1 space-y-3">
-            <p className="text-sm">
-              You Sign In With Google, So There Is No Password to Change Here.
-              Manage Your Password and Two-Step Verification in Your Google
-              Account.
-            </p>
+          <div className="col-start-1 row-start-1 flex flex-col justify-between gap-3">
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--dashboard-border)] bg-[var(--dashboard-inset)] p-5 text-center">
+              <ShieldCheck
+                size={28}
+                aria-hidden="true"
+                className="text-[color:var(--dashboard-accent)]"
+              />
+              <p className="font-medium">Your Password Is Managed by Google</p>
+              <p className="max-w-xs text-sm text-[color:var(--dashboard-muted)]">
+                Change your password and two-step verification in your Google
+                account.
+              </p>
+            </div>
             <a
-              className={buttonVariants()}
+              className={`${buttonVariants()} self-start`}
               href={googleSecurityUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
               Open Google Account Security
+              <ExternalLink aria-hidden="true" />
             </a>
           </div>
           <div
