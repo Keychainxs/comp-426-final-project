@@ -42,7 +42,7 @@ export default async function PersonalSettingsPage() {
 
   return (
     <main className="chore-dashboard min-h-full rounded-t-[1.75rem] bg-[var(--dashboard-background)] px-4 py-6 text-[color:var(--dashboard-foreground)] sm:px-8 sm:py-10">
-      <div className="grid min-w-0 gap-6 lg:h-[max(40rem,calc(100dvh-9rem))] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+      <div className="grid min-w-0 gap-6 lg:min-h-[max(40rem,calc(100dvh-9rem))] lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
         <nav
           aria-label="Dashboard"
           className="flex flex-wrap items-start gap-2 border-b border-[var(--dashboard-border)] pb-4 lg:sticky lg:top-4 lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pb-0"
