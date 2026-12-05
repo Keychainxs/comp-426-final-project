@@ -1231,6 +1231,25 @@ async function checkScheduler(home: number) {
     (await assignmentsFor(vacancy))[0]?.to === users.member,
   );
 
+  const vacancies = await chore({
+    nextDueDate: null,
+    rotationOrder: [users.member, users.admin],
+    lastAssignedTo: users.admin,
+  });
+  await db.insert(choreAssignmentsTable).values([
+    { choreId: vacancies, dueDate: "2030-03-19" },
+    { choreId: vacancies, dueDate: "2030-03-05" },
+    { choreId: vacancies, dueDate: "2030-03-12" },
+  ]);
+  await runChoreScheduler({ today, choreIds: [vacancies], fillVacancies: true });
+  const distributed = await assignmentsFor(vacancies);
+  check(
+    "rotation saves distribute multiple vacancies in due-date order",
+    distributed.map(({ to }) => to).join() ===
+      [users.member, users.admin, users.member].join() &&
+      (await choreRow(vacancies)).lastAssignedTo === users.member,
+  );
+
   const future = await chore({ nextDueDate: "2030-03-20" });
   await run(future);
   check(

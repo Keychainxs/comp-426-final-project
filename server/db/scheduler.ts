@@ -22,7 +22,7 @@
  * `npm run assign-chores`.
  */
 
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   choreAssignmentsTable as assignments,
@@ -158,20 +158,31 @@ async function scheduleChore(
     let lastAssignedTo = chore.lastAssignedTo;
 
     if (fillVacancies) {
-      const assignee = pickAssignee(chore.rotationOrder, lastAssignedTo, eligible);
-      if (assignee) {
-        const filled = await tx
+      const vacant = and(
+        eq(assignments.choreId, choreId),
+        eq(assignments.completed, false),
+        isNull(assignments.assignedTo),
+      );
+      const occurrences = await tx
+        .select({ id: assignments.id })
+        .from(assignments)
+        .where(vacant)
+        .orderBy(asc(assignments.dueDate), asc(assignments.id));
+
+      for (const { id } of occurrences) {
+        const assignee = pickAssignee(
+          chore.rotationOrder,
+          lastAssignedTo,
+          eligible,
+        );
+        if (!assignee) break;
+
+        const [filled] = await tx
           .update(assignments)
           .set({ assignedTo: assignee })
-          .where(
-            and(
-              eq(assignments.choreId, choreId),
-              eq(assignments.completed, false),
-              isNull(assignments.assignedTo),
-            ),
-          )
+          .where(and(vacant, eq(assignments.id, id)))
           .returning({ id: assignments.id });
-        if (filled.length > 0) lastAssignedTo = assignee;
+        if (filled) lastAssignedTo = assignee;
       }
     }
 
