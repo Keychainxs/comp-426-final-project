@@ -37,10 +37,10 @@ type ManagedChore = Chore & {
 };
 type Fields = Omit<Chore, "id" | "status">;
 const recurrenceLabels = {
-  one_time: "One Time",
+  one_time: "One time",
   daily: "Daily",
   weekly: "Weekly",
-  biweekly: "Every Two Weeks",
+  biweekly: "Every two weeks",
   monthly: "Monthly",
 } satisfies Record<Chore["recurrence"], string>;
 const statusLabels = {
@@ -83,7 +83,7 @@ export function ChoreForm({
 
   return (
     <form
-      aria-label={chore ? "Edit Chore" : "Add Chore"}
+      aria-label={chore ? "Edit chore" : "Add chore"}
       onSubmit={submit}
       className="my-3 rounded-xl bg-[var(--dashboard-inset)] p-4"
     >
@@ -92,7 +92,7 @@ export function ChoreForm({
         className="grid min-w-0 gap-3 sm:grid-cols-2"
       >
         <legend className="mb-3 font-semibold">
-          {chore ? "Edit Chore" : "Add Chore"}
+          {chore ? "Edit chore" : "Add chore"}
         </legend>
         <div className="grid gap-1 sm:col-span-2">
           <Label htmlFor="chore-name">Name</Label>
@@ -130,7 +130,7 @@ export function ChoreForm({
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="chore-due">Next Due Date</Label>
+          <Label htmlFor="chore-due">Next due date</Label>
           <Input
             id="chore-due"
             name="nextDueDate"
@@ -329,7 +329,7 @@ export function ChoreManager({
                     )}
                   </>
                 ) : (
-                  "No Assignment Yet"
+                  "No assignment yet"
                 )}
               </p>
               {chore.overdueAssignments.length > 0 && (
@@ -448,8 +448,8 @@ export function ChoreManager({
                   <details className="rounded-lg border border-[var(--dashboard-border)] px-3 py-2">
                     <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--dashboard-accent)] focus-visible:outline-2">
                       {chore.rotationOrder.length
-                        ? "Edit Rotation"
-                        : "Set Rotation"}
+                        ? "Edit rotation"
+                        : "Set rotation"}
                     </summary>
                     <RotationEditor
                       householdId={householdId}

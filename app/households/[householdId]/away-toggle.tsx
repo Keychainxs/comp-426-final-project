@@ -39,7 +39,7 @@ export function AwayToggle({
         aria-pressed={isAway}
         onClick={toggle}
       >
-        {pending ? "Saving…" : isAway ? "I'm Back" : "Mark Me Away"}
+        {pending ? "Saving…" : isAway ? "I'm back" : "Mark me away"}
       </Button>
       <p role="status" className="text-sm not-empty:mt-2">
         {message}

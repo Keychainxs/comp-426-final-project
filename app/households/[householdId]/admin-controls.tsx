@@ -56,7 +56,7 @@ export function RotationEditor({
   return (
     <div className="pt-2">
       {order.length === 0 ? (
-        <p className={mutedClass}>Nobody Is in This Rotation Yet.</p>
+        <p className={mutedClass}>Nobody is in this rotation yet.</p>
       ) : (
         <ol className="mt-2 space-y-1">
           {order.map((id, i) => (
@@ -143,7 +143,7 @@ export function RotationEditor({
           disabled={pending || (!changed && order.length === 0)}
           onClick={save}
         >
-          {pending ? "Saving…" : "Save Rotation"}
+          {pending ? "Saving…" : "Save rotation"}
         </Button>
         <p role="status" className="text-sm">
           {message}
