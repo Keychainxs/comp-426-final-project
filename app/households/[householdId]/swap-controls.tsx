@@ -60,7 +60,7 @@ export function RequestSwapForm({
         size="sm"
         onClick={() => setOpen(true)}
       >
-        Request swap
+        Request Swap
       </Button>
     );
   }
@@ -98,7 +98,7 @@ export function RequestSwapForm({
         ))}
       </select>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "Sending…" : "Send request"}
+        {pending ? "Sending…" : "Send Request"}
       </Button>
       <Button
         type="button"
@@ -138,7 +138,7 @@ export function SwapRequests({
       <p
         className={`mt-3 rounded-xl bg-[var(--dashboard-inset)] p-4 ${mutedClass}`}
       >
-        No pending swap requests. Use “Request swap” on a housemate’s chore to
+        No pending swap requests. Use “Request Swap” on a housemate’s chore to
         trade one of yours.
       </p>
     );
@@ -147,14 +147,14 @@ export function SwapRequests({
   return (
     <div className="mt-2 space-y-4">
       {incoming.length > 0 && (
-        <SwapGroup title="Waiting for you">
+        <SwapGroup title="Waiting for You">
           {incoming.map((s) => (
             <IncomingSwap key={s.id} householdId={householdId} swap={s} />
           ))}
         </SwapGroup>
       )}
       {outgoing.length > 0 && (
-        <SwapGroup title="Your requests">
+        <SwapGroup title="Your Requests">
           {outgoing.map((s) => (
             <li key={s.id} className="py-3">
               <p>
