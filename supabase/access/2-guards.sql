@@ -124,6 +124,21 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if tg_op = 'INSERT' then
+    if current_user in ('authenticated', 'anon') and new.away_assignee_id is not null then
+      raise exception 'Only the away toggle can create a temporary handoff.'
+        using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if current_user in ('authenticated', 'anon')
+    and new.away_assignee_id is distinct from old.away_assignee_id
+  then
+    raise exception 'Only the away toggle can change a temporary handoff.'
+      using errcode = '42501';
+  end if;
+
   if current_user in ('authenticated', 'anon')
     and (new.id, new.chore_id, new.assigned_to, new.due_date, new.cycle_date)
       is distinct from (old.id, old.chore_id, old.assigned_to, old.due_date, old.cycle_date)
@@ -132,14 +147,44 @@ begin
     raise exception 'Only household admins can reassign or reschedule chores.'
       using errcode = '42501';
   end if;
+
+  if new.completed or (
+    current_user in ('authenticated', 'anon')
+    and new.assigned_to is distinct from old.assigned_to
+  ) then
+    new.away_assignee_id := null;
+  end if;
   return new;
 end;
 $$;
 
 drop trigger if exists chore_assignments_guard on public.chore_assignments;
 create trigger chore_assignments_guard
-before update on public.chore_assignments
+before insert or update on public.chore_assignments
 for each row execute function public.chore_assignments_guard();
+
+-- A former member cannot reclaim an old handoff if they join again.
+create or replace function public.clear_departing_member_handoffs()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  update public.chore_assignments a
+  set away_assignee_id = null
+  from public.chores c
+  where a.chore_id = c.id and c.household_id = old.household_id
+    and a.away_assignee_id = old.user_id;
+  return null;
+end;
+$$;
+
+revoke all on function public.clear_departing_member_handoffs() from public, anon, authenticated;
+
+drop trigger if exists clear_departing_member_handoffs on public.household_members;
+create trigger clear_departing_member_handoffs
+after delete on public.household_members
+for each row execute function public.clear_departing_member_handoffs();
 
 -- When a recipient accepts a swap, exchange the two assignments. If either
 -- one was reassigned or completed since the request, reject the acceptance.
@@ -158,7 +203,8 @@ begin
     set assigned_to = case
       when a.id = new.requester_assignment_id then new.recipient_id
       else new.requester_id
-    end
+    end,
+    away_assignee_id = null
     where not a.completed
       and (
         (a.id = new.requester_assignment_id and a.assigned_to = new.requester_id)

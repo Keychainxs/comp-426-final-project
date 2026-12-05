@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { asUser, db, type UserTransaction } from "@/server/db";
 import {
@@ -103,6 +103,7 @@ export function loadHousehold(userId: string, householdId: number) {
         .select({
           id: choresTable.id,
           name: choresTable.name,
+          status: choresTable.status,
           pointValue: choresTable.pointValue,
           assignmentId: choreAssignmentsTable.id,
           assigneeId: choreAssignmentsTable.assignedTo,
@@ -126,6 +127,12 @@ export function loadHousehold(userId: string, householdId: number) {
             or(
               eq(choresTable.status, "active"),
               eq(choreAssignmentsTable.completed, true),
+              household.role === "admin"
+                ? and(
+                    eq(choreAssignmentsTable.completed, false),
+                    isNull(choreAssignmentsTable.assignedTo),
+                  )
+                : undefined,
             ),
           ),
         )

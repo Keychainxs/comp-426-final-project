@@ -278,6 +278,7 @@ export const choresTable = pgTable(
  * - `choreId` (integer, foreign key to the `choresTable.id` column)
  * - `assignedTo` (nullable text, foreign key to `profilesTable.id`)
  * - `dueDate` (date, required)
+ * - `awayAssigneeId` (text, optional), the member who can reclaim a temporary handoff.
  * - `completed` (boolean, default=false)
  * - `completedAt` (timestamp with time zone, optional; set when completed)
  * - `cycleDate` (date, optional), the due date of the scheduled cycle this
@@ -292,6 +293,9 @@ export const choreAssignmentsTable = pgTable(
       .notNull()
       .references(() => choresTable.id, { onDelete: "cascade" }),
     assignedTo: text("assigned_to").references(() => profilesTable.id, {
+      onDelete: "set null",
+    }),
+    awayAssigneeId: text("away_assignee_id").references(() => profilesTable.id, {
       onDelete: "set null",
     }),
     dueDate: date("due_date").notNull(),

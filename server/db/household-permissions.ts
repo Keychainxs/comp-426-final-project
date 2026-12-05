@@ -3,17 +3,17 @@
  * configuring chores and rotations, completing or overriding
  * assignments, and swap requests.
  *
- * Every function runs under RLS as the signed-in user (`asUser`), and also
- * checks the user's household role in code first. The two layers are
- * independent: if either one says no, the operation fails.
+ * Member operations normally run under RLS and check the user's household
+ * role in code. The away handoff uses a trusted transaction to change
+ * assignees after verifying the caller's membership.
  *
  * A household the user does not belong to is reported as "not found", never
  * "forbidden", so its ID does not reveal whether it exists.
  */
 
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { asUser, type UserTransaction } from "@/server/db";
+import { asUser, db, type UserTransaction } from "@/server/db";
 import {
   choreAssignmentsTable as assignments,
   choresTable as chores,
@@ -27,6 +27,7 @@ import {
   NewSwapRequest,
   SwapResponse,
 } from "@/server/models/inputs";
+import { pickAssignee } from "@/server/db/scheduler";
 
 export type AccessErrorCode =
   "NOT_FOUND" | "FORBIDDEN" | "BAD_REQUEST" | "CONFLICT";
@@ -136,16 +137,82 @@ async function loadAssignment(tx: UserTransaction, assignmentId: number) {
 // Members
 // ---------------------------------------------------------------------------
 
-/** A member sets their own away status in a household. */
+/** A member temporarily hands off unfinished chores or takes them back. */
 export function setAway(userId: string, householdId: number, isAway: boolean) {
-  return withHouseholdAccess(userId, async (tx) => {
+  return db.transaction(async (tx) => {
     await requireRole(tx, userId, householdId, "member");
+    // Serialize against other away toggles and household membership changes.
+    await tx
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, householdId))
+      .for("no key update");
+    await requireRole(tx, userId, householdId, "member");
+
+    // The scheduler locks the chore before reading member availability.
+    const householdChores = isAway
+      ? await tx
+          .select({
+            id: chores.id,
+            rotationOrder: chores.rotationOrder,
+            lastAssignedTo: chores.lastAssignedTo,
+          })
+          .from(chores)
+          .where(eq(chores.householdId, householdId))
+          .orderBy(asc(chores.id))
+          .for("no key update")
+      : [];
+
     await tx
       .update(members)
       .set({ isAway })
       .where(
         and(eq(members.householdId, householdId), eq(members.userId, userId)),
       );
+
+    if (!isAway) {
+      await tx
+        .update(assignments)
+        .set({ assignedTo: userId, awayAssigneeId: null })
+        .from(chores)
+        .where(
+          and(
+            eq(assignments.choreId, chores.id),
+            eq(chores.householdId, householdId),
+            eq(assignments.awayAssigneeId, userId),
+            eq(assignments.completed, false),
+          ),
+        );
+    }
+
+    if (householdChores.length > 0) {
+      const eligible = new Set(await availableMemberIds(tx, householdId));
+      for (const chore of householdChores) {
+        const replacement = pickAssignee(chore.rotationOrder, userId, eligible);
+        const moved = await tx
+          .update(assignments)
+          .set({
+            assignedTo: replacement,
+            awayAssigneeId: sql`coalesce(${assignments.awayAssigneeId}, ${userId})`,
+          })
+          .where(
+            and(
+              eq(assignments.choreId, chore.id),
+              eq(assignments.assignedTo, userId),
+              eq(assignments.completed, false),
+            ),
+          )
+          .returning({ id: assignments.id });
+
+        // Advance the cursor only if this handoff replaces its current holder.
+        if (moved.length && replacement && chore.lastAssignedTo === userId) {
+          await tx
+            .update(chores)
+            .set({ lastAssignedTo: replacement })
+            .where(eq(chores.id, chore.id));
+        }
+      }
+    }
     return { householdId, isAway };
   });
 }
