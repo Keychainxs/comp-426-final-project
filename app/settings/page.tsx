@@ -5,8 +5,9 @@ import { listHouseholds } from "@/server/db/households";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
 import { requireUser } from "@/utils/supabase/auth";
 import { createSupabaseServerClient } from "@/utils/supabase/clients/server";
+import { AccountSecurity } from "./account-security";
 import { AppearanceControl } from "./appearance-control";
-import { PasswordForm, PreferencesForm, ProfileForm } from "./settings-forms";
+import { PreferencesForm, ProfileForm } from "./settings-forms";
 
 const panelClass =
   "min-w-0 space-y-3 rounded-2xl border border-[var(--dashboard-panel-border)] bg-[var(--dashboard-panel)] p-5 sm:p-6";
@@ -77,39 +78,11 @@ export default async function PersonalSettingsPage() {
               </h2>
               <AppearanceControl />
             </section>
-            <section aria-labelledby="security-title" className={panelClass}>
-              <h2 id="security-title" className={headingClass}>
-                Account Security
-              </h2>
-              {authUser?.email && (
-                <p className="text-sm [overflow-wrap:anywhere]">
-                  {authUser.email}
-                </p>
-              )}
-              {providers.has("google") && (
-                <p className="text-sm">
-                  Google Sign-In ·{" "}
-                  <a
-                    className={helpLinkClass}
-                    href="https://myaccount.google.com/security"
-                  >
-                    Manage Google Account Security
-                  </a>
-                </p>
-              )}
-              {providers.has("email") && (
-                <>
-                  <p className="text-sm">Email and Password</p>
-                  <PasswordForm />
-                </>
-              )}
-              {!authUser && (
-                <p role="alert" className="text-sm">
-                  Could Not Load Your Sign-In Methods. Refresh the Page to Try
-                  Again.
-                </p>
-              )}
-            </section>
+            <AccountSecurity
+              email={authUser?.email ?? null}
+              providers={[...providers]}
+              loadFailed={!authUser}
+            />
           </div>
         </div>
         <section aria-labelledby="help-title" className={panelClass}>
