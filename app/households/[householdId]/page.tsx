@@ -6,16 +6,21 @@ import {
   TriangleAlert,
   Users,
 } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HouseholdSidebarLink } from "@/components/household-sidebar-link";
 import { PersonalSettingsLink } from "@/components/personal-settings-link";
-import { listHouseholds, loadHousehold } from "@/server/db/households";
+import {
+  householdName,
+  listHouseholds,
+  loadHousehold,
+} from "@/server/db/households";
 import { loadPersonalPreferences } from "@/server/personal-preferences";
 import { cn } from "@/utils/cn";
 import { dateInTimeZone } from "@/utils/household-dates";
 import { formatDueDate } from "@/utils/personal-preferences";
-import { requireUser } from "@/utils/supabase/auth";
+import { getSignedInUser, requireUser } from "@/utils/supabase/auth";
 import { AwayToggle } from "./away-toggle";
 import { ChoreManager } from "./chore-manager";
 import { HouseholdSettings } from "./household-settings";
@@ -25,6 +30,21 @@ import { SwapRequests, type OwnAssignment } from "./swap-controls";
 const panelClass =
   "min-w-0 rounded-2xl border border-[var(--dashboard-panel-border)] bg-[var(--dashboard-panel)] p-4 sm:p-6";
 const mutedClass = "text-sm text-[color:var(--dashboard-muted)]";
+
+/** The browser tab shows the household's name, for its members only. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ householdId: string }>;
+}): Promise<Metadata> {
+  const { householdId } = await params;
+  const id = Number(householdId);
+  const user = await getSignedInUser();
+  if (!user || !/^[1-9]\d*$/.test(householdId) || id > 2_147_483_647) {
+    return { title: "Household" };
+  }
+  return { title: (await householdName(user.id, id)) ?? "Household" };
+}
 
 export default async function HouseholdPage({
   params,

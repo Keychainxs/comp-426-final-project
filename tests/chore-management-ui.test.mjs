@@ -67,7 +67,7 @@ test("the same form has all five fields and uses stored details for editing", ()
 test("members see chore details and only admins see management actions", () => {
   for (const status of ["active", "paused", "archived"]) {
     const member = renderList(status, false);
-    assert.match(member, /Every two weeks/);
+    assert.match(member, /Every Two Weeks/);
     assert.match(member, /4 points/);
     assert.match(member, new RegExp(status, "i"));
     assert.doesNotMatch(member, /aria-label="Add chore"|>(Edit|Pause|Resume|Archive|Delete)</);
@@ -95,16 +95,16 @@ test("household chores show the assignee and latest assignment status", () => {
     assert.match(html, new RegExp(`>Mila</span><span[^>]*>${label}</span>`));
     assert.match(html, /<time dateTime="2031-01-02">2031-01-02<\/time>/);
   }
-  assert.match(renderList("active", false), />No assignment yet</);
+  assert.match(renderList("active", false), />No Assignment Yet</);
 });
 
 test("only admins can assign an open chore or edit its rotation from the chore row", () => {
   const assignment = { id: 42, assigneeId: null, assignee: null, completed: false, dueDate: null };
   const member = renderList("active", false, assignment);
-  assert.doesNotMatch(member, />Assign<|>Set rotation</);
+  assert.doesNotMatch(member, />Assign<|>Set Rotation</);
   const admin = renderList("active", true, assignment);
   assert.match(admin, />Assign</);
-  assert.match(admin, />Set rotation</);
+  assert.match(admin, />Set Rotation</);
   const assigned = renderList("active", true, { ...assignment, assigneeId: "mila" });
   assert.match(assigned, />Reassign</);
   for (const [status, isAdmin, completed] of [
@@ -129,8 +129,8 @@ test("an overdue assignment stays visible on the chore row even if a newer cycle
 test("members can request a swap when they have a chore to offer", () => {
   const target = { id: 42, dueDate: "2031-01-02", requested: false };
   const offered = [{ id: 41, name: "Sweep", dueDate: "2031-01-01" }];
-  assert.match(renderList("active", false, undefined, [], target, offered), />Request swap</);
-  assert.doesNotMatch(renderList("active", false, undefined, [], target), />Request swap</);
+  assert.match(renderList("active", false, undefined, [], target, offered), />Request Swap</);
+  assert.doesNotMatch(renderList("active", false, undefined, [], target), />Request Swap</);
   assert.match(renderList("active", false, undefined, [], { ...target, requested: true }, offered), />Swap requested</);
 });
 
