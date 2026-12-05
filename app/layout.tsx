@@ -18,8 +18,7 @@ import { getSignedInUser } from "@/utils/supabase/auth";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
-  // Pages set their own title, shown as "Settings · Household Chores".
-  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
+  title: APP_NAME,
 };
 
 export default async function RootLayout({
